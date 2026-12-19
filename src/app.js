@@ -1,34 +1,94 @@
 
-const express = require("express");
-const cors = require("cors");
+import {
+  verifyToken,
+  verifyUser,
+  verifyOperator,
+  verifyAdmin,
+} from "./middlewares/auth.middleware.js";
 
-const app = express();
+import express from "express";
+import cors from "cors";
+import { toNodeHandler } from "better-auth/node";
 
-app.use(
-  cors({
-    origin: [
-      "http://localhost:3000",
-      "http://localhost:3001",
-    ],
-    credentials: true,
-  })
-);
+const createApp = (auth) => {
+  const app = express();
 
-app.use(express.json());
+  app.use(
+    cors({
+      origin: [
+        process.env.CLIENT_URL,
+        "http://localhost:3000",
+        "http://localhost:3001",
+      ].filter(Boolean),
+      credentials: true,
+    })
+  );
 
-app.get("/", (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "NabannaMart API is running",
+  // Better Auth handler must come before express.json().
+  app.all("/api/auth/*splat", toNodeHandler(auth));
+
+  app.use(express.json());
+
+  app.get("/", (req, res) => {
+    res.status(200).json({
+      success: true,
+      message: "NabannaMart API is running",
+    });
   });
-});
 
-app.get("/api/health", (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "Server is healthy",
-    timestamp: new Date().toISOString(),
+  app.get("/api/health", (req, res) => {
+    res.status(200).json({
+      success: true,
+      message: "Server is healthy",
+      timestamp: new Date().toISOString(),
+    });
   });
-});
 
-module.exports = app;
+  app.get("/api/test/protected", verifyToken, (req, res) => {
+    res.json({
+      success: true,
+      message: "JWT verification successful",
+      user: req.user,
+    });
+  });
+
+  app.get(
+    "/api/test/buyer",
+    verifyToken,
+    verifyUser,
+    (req, res) => {
+      res.json({
+        success: true,
+        message: "Buyer access granted",
+      });
+    }
+  );
+
+  app.get(
+    "/api/test/operator",
+    verifyToken,
+    verifyOperator,
+    (req, res) => {
+      res.json({
+        success: true,
+        message: "Verified operator access granted",
+      });
+    }
+  );
+
+  app.get(
+    "/api/test/admin",
+    verifyToken,
+    verifyAdmin,
+    (req, res) => {
+      res.json({
+        success: true,
+        message: "Admin access granted",
+      });
+    }
+  );
+
+  return app;
+};
+
+export default createApp;
