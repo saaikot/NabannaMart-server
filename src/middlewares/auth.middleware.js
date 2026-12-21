@@ -13,14 +13,7 @@ const JWKS = createRemoteJWKSet(
   new URL("/api/auth/jwks", baseURL)
 );
 
-const allowedRoles = ["buyer", "operator", "admin"];
-
-const allowedVerificationStatuses = [
-  "not_applied",
-  "pending",
-  "verified",
-  "rejected",
-];
+const allowedRoles = ["user", "operator", "admin"];
 
 export const verifyToken = async (req, res, next) => {
   try {
@@ -52,9 +45,7 @@ export const verifyToken = async (req, res, next) => {
       typeof payload.sub !== "string" ||
       typeof payload.email !== "string" ||
       !allowedRoles.includes(payload.role) ||
-      !allowedVerificationStatuses.includes(
-        payload.operatorVerificationStatus
-      )
+      typeof payload.isVerified !== "boolean"
     ) {
       return res.status(401).json({
         success: false,
@@ -66,8 +57,7 @@ export const verifyToken = async (req, res, next) => {
       id: payload.sub,
       email: payload.email,
       role: payload.role,
-      operatorVerificationStatus:
-        payload.operatorVerificationStatus,
+      isVerified: payload.isVerified,
     };
 
     next();
@@ -106,7 +96,7 @@ const getCurrentUser = async (req, res) => {
       {
         projection: {
           role: 1,
-          operatorVerificationStatus: 1,
+          isVerified: 1,
         },
       }
     );
@@ -119,9 +109,16 @@ const getCurrentUser = async (req, res) => {
       return null;
     }
 
+    if (!allowedRoles.includes(user.role)) {
+      res.status(403).json({
+        success: false,
+        message: "Invalid account role",
+      });
+      return null;
+    }
+
     req.user.role = user.role;
-    req.user.operatorVerificationStatus =
-      user.operatorVerificationStatus;
+    req.user.isVerified = user.isVerified === true;
 
     return user;
   } catch (error) {
@@ -138,10 +135,10 @@ export const verifyUser = async (req, res, next) => {
 
   if (!user) return;
 
-  if (user.role !== "buyer") {
+  if (user.role !== "user") {
     return res.status(403).json({
       success: false,
-      message: "Buyer access required",
+      message: "User access required",
     });
   }
 
@@ -160,7 +157,7 @@ export const verifyOperator = async (req, res, next) => {
     });
   }
 
-  if (user.operatorVerificationStatus !== "verified") {
+  if (user.isVerified !== true) {
     return res.status(403).json({
       success: false,
       message: "Operator verification is required",

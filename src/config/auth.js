@@ -42,27 +42,62 @@ const createAuth = () => {
 
     emailAndPassword: {
       enabled: true,
+      minPasswordLength: 6,
     },
 
     user: {
       additionalFields: {
         role: {
-          type: ["buyer", "operator", "admin"],
-          required: true,
-          defaultValue: "buyer",
+          type: "string",
+          required: false,
+          defaultValue: "user",
+          input: true,
+        },
+
+        isVerified: {
+          type: "boolean",
+          required: false,
+          defaultValue: false,
           input: false,
         },
 
-        operatorVerificationStatus: {
-          type: [
-            "not_applied",
-            "pending",
-            "verified",
-            "rejected",
-          ],
-          required: true,
-          defaultValue: "not_applied",
-          input: false,
+        phone: {
+          type: "string",
+          required: false,
+        },
+
+        district: {
+          type: "string",
+          required: false,
+        },
+
+        address: {
+          type: "string",
+          required: false,
+        },
+
+        farmName: {
+          type: "string",
+          required: false,
+        },
+      },
+    },
+
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            const safeRole =
+              user.role === "operator" ? "operator" : "user";
+
+            return {
+              data: {
+                ...user,
+                role: safeRole,
+                isVerified: false,
+              },
+            };
+          },
         },
       },
     },
@@ -77,8 +112,7 @@ const createAuth = () => {
           definePayload: ({ user }) => ({
             email: user.email,
             role: user.role,
-            operatorVerificationStatus:
-              user.operatorVerificationStatus,
+            isVerified: user.isVerified,
           }),
         },
       }),
