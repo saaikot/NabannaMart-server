@@ -2,7 +2,75 @@
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { jwt } from "better-auth/plugins";
+import { createAuthMiddleware, APIError } from "better-auth/api";
 import mongoose from "mongoose";
+
+const districts = [
+  "Bagerhat",
+  "Bandarban",
+  "Barguna",
+  "Barishal",
+  "Bhola",
+  "Bogura",
+  "Brahmanbaria",
+  "Chandpur",
+  "Chapainawabganj",
+  "Chattogram",
+  "Chuadanga",
+  "Cox's Bazar",
+  "Cumilla",
+  "Dhaka",
+  "Dinajpur",
+  "Faridpur",
+  "Feni",
+  "Gaibandha",
+  "Gazipur",
+  "Gopalganj",
+  "Habiganj",
+  "Jamalpur",
+  "Jashore",
+  "Jhalokathi",
+  "Jhenaidah",
+  "Joypurhat",
+  "Khagrachhari",
+  "Khulna",
+  "Kishoreganj",
+  "Kurigram",
+  "Kushtia",
+  "Lakshmipur",
+  "Lalmonirhat",
+  "Madaripur",
+  "Magura",
+  "Manikganj",
+  "Meherpur",
+  "Moulvibazar",
+  "Munshiganj",
+  "Mymensingh",
+  "Naogaon",
+  "Narail",
+  "Narayanganj",
+  "Narsingdi",
+  "Natore",
+  "Netrokona",
+  "Nilphamari",
+  "Noakhali",
+  "Pabna",
+  "Panchagarh",
+  "Patuakhali",
+  "Pirojpur",
+  "Rajbari",
+  "Rajshahi",
+  "Rangamati",
+  "Rangpur",
+  "Satkhira",
+  "Shariatpur",
+  "Sherpur",
+  "Sirajganj",
+  "Sunamganj",
+  "Sylhet",
+  "Tangail",
+  "Thakurgaon",
+];
 
 const createAuth = () => {
   const mongoClient = mongoose.connection.getClient();
@@ -43,6 +111,7 @@ const createAuth = () => {
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 6,
+      maxPasswordLength: 128,
     },
 
     user: {
@@ -83,6 +152,93 @@ const createAuth = () => {
       },
     },
 
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        const body = ctx.body || {};
+
+        if (ctx.path === "/sign-up/email") {
+          const {
+            name,
+            email,
+            password,
+            role,
+            phone,
+            district,
+            farmName,
+          } = body;
+
+          const safeRole =
+            role === "operator" ? "operator" : "user";
+
+          if (
+            typeof name !== "string" ||
+            !name.trim() ||
+            typeof email !== "string" ||
+            !email.trim() ||
+            typeof phone !== "string" ||
+            !phone.trim() ||
+            typeof district !== "string" ||
+            !districts.includes(district.trim())
+          ) {
+            throw new APIError("BAD_REQUEST", {
+              message:
+                "Name, email, phone and a valid district are required.",
+            });
+          }
+
+          if (
+            typeof password !== "string" ||
+            password.length < 6 ||
+            password.length > 128 ||
+            !/[A-Z]/.test(password) ||
+            !/[a-z]/.test(password)
+          ) {
+            throw new APIError("BAD_REQUEST", {
+              message:
+                "Password must contain at least 6 characters, one uppercase letter and one lowercase letter.",
+            });
+          }
+
+          if (
+            safeRole === "operator" &&
+            (typeof farmName !== "string" || !farmName.trim())
+          ) {
+            throw new APIError("BAD_REQUEST", {
+              message:
+                "Farm or Group Name is required for operators.",
+            });
+          }
+
+          return {
+            context: {
+              ...ctx,
+              body: {
+                ...body,
+                name: name.trim(),
+                email: email.trim().toLowerCase(),
+                phone: phone.trim(),
+                district: district.trim(),
+                role: safeRole,
+                farmName:
+                  typeof farmName === "string"
+                    ? farmName.trim()
+                    : undefined,
+              },
+            },
+          };
+        }
+
+        if (
+          ctx.path === "/update-user" &&
+          Object.prototype.hasOwnProperty.call(body, "role")
+        ) {
+          throw new APIError("FORBIDDEN", {
+            message: "Account role cannot be changed through this endpoint.",
+          });
+        }
+      }),
+    },
+
     databaseHooks: {
       user: {
         create: {
@@ -96,6 +252,21 @@ const createAuth = () => {
                 role: safeRole,
                 isVerified: false,
               },
+            };
+          },
+        },
+
+        update: {
+          before: async (user) => {
+            if (
+              Object.prototype.hasOwnProperty.call(user, "role") ||
+              Object.prototype.hasOwnProperty.call(user, "isVerified")
+            ) {
+              return false;
+            }
+
+            return {
+              data: user,
             };
           },
         },
