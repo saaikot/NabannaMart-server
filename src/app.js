@@ -9,6 +9,7 @@ import {
 import express from "express";
 import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
+import cropRoutes from "./routes/crop.routes.js";
 
 const createApp = (auth) => {
   const app = express();
@@ -28,6 +29,8 @@ const createApp = (auth) => {
   app.all("/api/auth/*splat", toNodeHandler(auth));
 
   app.use(express.json());
+
+  app.use("/api/crops", cropRoutes);
 
   app.get("/", (req, res) => {
     res.status(200).json({
