@@ -7,7 +7,8 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
-    "seed:crops": "node scripts/seed-crops.js"
+    "seed:crops": "node scripts/seed-crops.js",
+    "provision:admin": "node scripts/provision-admin.js"
   },
   "repository": {
     "type": "git",
