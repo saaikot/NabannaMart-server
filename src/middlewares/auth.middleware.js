@@ -1,4 +1,3 @@
-
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { ObjectId } from "mongodb";
 import mongoose from "mongoose";
@@ -9,10 +8,7 @@ if (!baseURL) {
   throw new Error("BETTER_AUTH_URL is missing");
 }
 
-const JWKS = createRemoteJWKSet(
-  new URL("/api/auth/jwks", baseURL)
-);
-
+const JWKS = createRemoteJWKSet(new URL("/api/auth/jwks", baseURL));
 const allowedRoles = ["user", "operator", "admin"];
 
 export const verifyToken = async (req, res, next) => {
@@ -61,7 +57,7 @@ export const verifyToken = async (req, res, next) => {
     };
 
     next();
-  } catch (error) {
+  } catch {
     return res.status(401).json({
       success: false,
       message: "Invalid or expired token",
@@ -72,56 +68,36 @@ export const verifyToken = async (req, res, next) => {
 const getCurrentUser = async (req, res) => {
   try {
     if (!ObjectId.isValid(req.user?.id)) {
-      res.status(401).json({
-        success: false,
-        message: "Invalid user identity",
-      });
+      res.status(401).json({ success: false, message: "Invalid user identity" });
       return null;
     }
 
     const database = mongoose.connection.db;
 
     if (!database) {
-      res.status(503).json({
-        success: false,
-        message: "Database is unavailable",
-      });
+      res.status(503).json({ success: false, message: "Database is unavailable" });
       return null;
     }
 
     const user = await database.collection("user").findOne(
-      {
-        _id: new ObjectId(req.user.id),
-      },
-      {
-        projection: {
-          role: 1,
-          isVerified: 1,
-        },
-      }
+      { _id: new ObjectId(req.user.id) },
+      { projection: { role: 1, isVerified: 1 } }
     );
 
     if (!user) {
-      res.status(401).json({
-        success: false,
-        message: "User account was not found",
-      });
+      res.status(401).json({ success: false, message: "User account was not found" });
       return null;
     }
 
     if (!allowedRoles.includes(user.role)) {
-      res.status(403).json({
-        success: false,
-        message: "Invalid account role",
-      });
+      res.status(403).json({ success: false, message: "Invalid account role" });
       return null;
     }
 
     req.user.role = user.role;
     req.user.isVerified = user.isVerified === true;
-
     return user;
-  } catch (error) {
+  } catch {
     res.status(503).json({
       success: false,
       message: "Unable to verify current user permissions",
@@ -132,51 +108,45 @@ const getCurrentUser = async (req, res) => {
 
 export const verifyUser = async (req, res, next) => {
   const user = await getCurrentUser(req, res);
-
   if (!user) return;
 
   if (user.role !== "user") {
-    return res.status(403).json({
-      success: false,
-      message: "User access required",
-    });
+    return res.status(403).json({ success: false, message: "User access required" });
+  }
+
+  next();
+};
+
+export const verifyOperatorAccount = async (req, res, next) => {
+  const user = await getCurrentUser(req, res);
+  if (!user) return;
+
+  if (user.role !== "operator") {
+    return res.status(403).json({ success: false, message: "Operator access required" });
   }
 
   next();
 };
 
 export const verifyOperator = async (req, res, next) => {
-  const user = await getCurrentUser(req, res);
+  await verifyOperatorAccount(req, res, () => {
+    if (req.user.isVerified !== true) {
+      return res.status(403).json({
+        success: false,
+        message: "Operator verification is required",
+      });
+    }
 
-  if (!user) return;
-
-  if (user.role !== "operator") {
-    return res.status(403).json({
-      success: false,
-      message: "Operator access required",
-    });
-  }
-
-  if (user.isVerified !== true) {
-    return res.status(403).json({
-      success: false,
-      message: "Operator verification is required",
-    });
-  }
-
-  next();
+    next();
+  });
 };
 
 export const verifyAdmin = async (req, res, next) => {
   const user = await getCurrentUser(req, res);
-
   if (!user) return;
 
   if (user.role !== "admin") {
-    return res.status(403).json({
-      success: false,
-      message: "Admin access required",
-    });
+    return res.status(403).json({ success: false, message: "Admin access required" });
   }
 
   next();
