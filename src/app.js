@@ -1,15 +1,14 @@
-
+import express from "express";
+import cors from "cors";
+import { toNodeHandler } from "better-auth/node";
 import {
   verifyToken,
   verifyUser,
   verifyOperator,
   verifyAdmin,
 } from "./middlewares/auth.middleware.js";
-
-import express from "express";
-import cors from "cors";
-import { toNodeHandler } from "better-auth/node";
 import cropRoutes from "./routes/crop.routes.js";
+import batchRoutes from "./routes/batch.routes.js";
 
 const createApp = (auth) => {
   const app = express();
@@ -25,12 +24,11 @@ const createApp = (auth) => {
     })
   );
 
-  // Better Auth handler must come before express.json().
   app.all("/api/auth/*splat", toNodeHandler(auth));
-
   app.use(express.json());
 
   app.use("/api/crops", cropRoutes);
+  app.use("/api/batches", batchRoutes);
 
   app.get("/", (req, res) => {
     res.status(200).json({
@@ -55,41 +53,17 @@ const createApp = (auth) => {
     });
   });
 
-  app.get(
-    "/api/test/buyer",
-    verifyToken,
-    verifyUser,
-    (req, res) => {
-      res.json({
-        success: true,
-        message: "Buyer access granted",
-      });
-    }
-  );
+  app.get("/api/test/buyer", verifyToken, verifyUser, (req, res) => {
+    res.json({ success: true, message: "Buyer access granted" });
+  });
 
-  app.get(
-    "/api/test/operator",
-    verifyToken,
-    verifyOperator,
-    (req, res) => {
-      res.json({
-        success: true,
-        message: "Verified operator access granted",
-      });
-    }
-  );
+  app.get("/api/test/operator", verifyToken, verifyOperator, (req, res) => {
+    res.json({ success: true, message: "Verified operator access granted" });
+  });
 
-  app.get(
-    "/api/test/admin",
-    verifyToken,
-    verifyAdmin,
-    (req, res) => {
-      res.json({
-        success: true,
-        message: "Admin access granted",
-      });
-    }
-  );
+  app.get("/api/test/admin", verifyToken, verifyAdmin, (req, res) => {
+    res.json({ success: true, message: "Admin access granted" });
+  });
 
   return app;
 };
