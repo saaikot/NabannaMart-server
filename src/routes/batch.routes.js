@@ -13,7 +13,7 @@ const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 router.get("/", async (req, res) => {
   try {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
-    const filter = { status: "available", availableQuantity: { $gt: 0 } };
+    const filter = { status: "available", availableQuantity: { $gt: 0 }, harvestDate: { $gte: new Date() } };
 
     if (req.query.category && req.query.category !== "all") {
       filter.cropCategory = String(req.query.category);
