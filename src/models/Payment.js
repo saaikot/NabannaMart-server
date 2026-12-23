@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 
 const paymentSchema = new mongoose.Schema(
   {
-    orderId: { type: mongoose.Schema.Types.ObjectId, ref: "Order", required: true, unique: true, index: true },
+    orderId: { type: mongoose.Schema.Types.ObjectId, ref: "Order", required: true, index: true },
     buyerId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
     transactionId: { type: String, required: true, unique: true, index: true },
     gatewayTransactionId: { type: String, default: "" },
