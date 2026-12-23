@@ -1,4 +1,5 @@
 import express from "express";
+import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import Order from "../models/Order.js";
 import Payment from "../models/Payment.js";
@@ -46,8 +47,10 @@ const processVerifiedPayment = async (payload, config) => {
 
   const validation = await validateGatewayTransaction(valId, config);
   const valid =
-    validation.status === "VALID" &&
+    ["VALID", "VALIDATED"].includes(validation.status) &&
     validation.tran_id === payment.transactionId &&
+    validation.val_id === valId &&
+    validation.value_a === String(payment.orderId) &&
     validation.currency === payment.currency &&
     Number(validation.amount).toFixed(2) === Number(payment.amount).toFixed(2);
 
@@ -113,7 +116,7 @@ router.post("/initiate", verifyToken, verifyUser, async (req, res) => {
       return res.status(400).json({ success: false, message: "SSLCommerz supports transaction amounts from BDT 10 to BDT 500,000." });
     }
 
-    const transactionId = `NM-${order._id}-${Date.now()}`;
+    const transactionId = `NM-${Date.now()}-${randomUUID().slice(0, 8)}`;
     const payment = await Payment.create({
       orderId: order._id,
       buyerId: order.buyerId,
