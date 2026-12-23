@@ -1,9 +1,69 @@
 import express from "express";
 import { ObjectId } from "mongodb";
 import mongoose from "mongoose";
+import Crop from "../models/Crop.js";
+import Batch from "../models/Batch.js";
+import Order from "../models/Order.js";
 import { verifyToken, verifyAdmin } from "../middlewares/auth.middleware.js";
 
 const router = express.Router();
+
+router.get("/overview", verifyToken, verifyAdmin, async (req, res) => {
+  try {
+    const database = mongoose.connection.db;
+    const [
+      totalUsers,
+      totalOperators,
+      pendingOperators,
+      totalCrops,
+      totalBatches,
+      orderCount,
+      paidOrderCount,
+      revenueResult,
+      batchStatuses,
+      orderStatuses,
+      recentOrders,
+    ] = await Promise.all([
+      database.collection("user").countDocuments({}),
+      database.collection("user").countDocuments({ role: "operator" }),
+      database.collection("user").countDocuments({ role: "operator", isVerified: { $ne: true } }),
+      Crop.countDocuments({ isActive: true }),
+      Batch.countDocuments({}),
+      Order.countDocuments({}),
+      Order.countDocuments({ paymentStatus: "paid" }),
+      Order.aggregate([
+        { $match: { paymentStatus: "paid" } },
+        { $group: { _id: null, total: { $sum: "$totalAmount" } } },
+      ]),
+      Batch.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
+      Order.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
+      Order.find().sort({ createdAt: -1 }).limit(6)
+        .select("orderNumber buyerName batchTitle totalAmount paymentStatus status createdAt")
+        .lean(),
+    ]);
+
+    return res.json({
+      success: true,
+      data: {
+        metrics: {
+          totalUsers,
+          totalOperators,
+          pendingOperators,
+          totalCrops,
+          totalBatches,
+          totalOrders: orderCount,
+          paidOrders: paidOrderCount,
+          totalRevenue: revenueResult[0]?.total || 0,
+        },
+        batchStatuses: batchStatuses.map((item) => ({ status: item._id, count: item.count })),
+        orderStatuses: orderStatuses.map((item) => ({ status: item._id, count: item.count })),
+        recentOrders,
+      },
+    });
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to load admin overview." });
+  }
+});
 
 router.get("/operators", verifyToken, verifyAdmin, async (req, res) => {
   try {
