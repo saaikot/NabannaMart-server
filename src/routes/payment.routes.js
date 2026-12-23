@@ -71,12 +71,15 @@ const processVerifiedPayment = async (payload, config) => {
   }
 
   const orderUpdate = await Order.updateOne(
-    { _id: payment.orderId, paymentStatus: "unpaid" },
+    { _id: payment.orderId, paymentStatus: { $in: ["unpaid", "failed"] } },
     { $set: { paymentStatus: "paid" } }
   );
-  const order = await Order.findById(payment.orderId).select("paymentStatus").lean();
-  if (!order || order.paymentStatus !== "paid") {
-    return { ok: false, reason: "Order payment state could not be confirmed." };
+  if (orderUpdate.modifiedCount !== 1) {
+    payment.status = "review";
+    payment.validationId = valId;
+    payment.gatewayResponse = validation;
+    await payment.save();
+    return { ok: false, reason: "This order already has a completed payment or needs manual payment review." };
   }
 
   payment.status = "paid";
