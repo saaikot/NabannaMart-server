@@ -52,10 +52,16 @@ router.post("/", verifyToken, verifyUser, async (req, res) => {
     );
 
     if (!batch) {
-      return res.status(409).json({
-        success: false,
-        message: "This batch is unavailable or does not have enough stock. Refresh the marketplace and try again.",
-      });
+      const currentBatch = await Batch.findById(batchId).select("status availableQuantity harvestDate").lean();
+      let message = "This batch is no longer available. Refresh the marketplace and choose another batch.";
+      if (currentBatch && new Date(currentBatch.harvestDate).getTime() < Date.now()) {
+        message = "This batch has passed its harvest date and can no longer be ordered.";
+      } else if (currentBatch && currentBatch.status === "sold_out") {
+        message = "This batch has sold out.";
+      } else if (currentBatch && currentBatch.availableQuantity < quantity) {
+        message = "Only " + currentBatch.availableQuantity + " units remain. Please reduce your quantity.";
+      }
+      return res.status(409).json({ success: false, message });
     }
 
     reservedBatch = batch;
