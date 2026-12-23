@@ -7,6 +7,49 @@ import { verifyToken, verifyUser } from "../middlewares/auth.middleware.js";
 
 const router = express.Router();
 
+router.get("/operator", verifyToken, verifyOperatorAccount, async (req, res) => {
+  try {
+    const orders = await Order.find({ operatorId: req.user.id }).sort({ createdAt: -1 }).select("-__v").lean();
+    return res.json({ success: true, data: orders });
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to load operator orders." });
+  }
+});
+
+router.patch("/:id/status", verifyToken, verifyOperatorAccount, async (req, res) => {
+  try {
+    if (!req.user.isVerified) return res.status(403).json({ success: false, message: "Verified operator access required." });
+    if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: "Invalid order ID." });
+    const { status } = req.body;
+    const transitions = {
+      pending: ["confirmed", "cancelled"],
+      confirmed: ["processing", "cancelled"],
+      processing: ["completed"],
+    };
+    const order = await Order.findOne({ _id: req.params.id, operatorId: req.user.id });
+    if (!order) return res.status(404).json({ success: false, message: "Order not found in your account." });
+    if (!transitions[order.status]?.includes(status)) {
+      return res.status(400).json({ success: false, message: "This order status transition is not allowed." });
+    }
+    if (status === "cancelled") {
+      if (order.paymentStatus === "paid") {
+        return res.status(409).json({ success: false, message: "Paid orders must be refunded through the payment workflow before cancellation." });
+      }
+      const batch = await Batch.findById(order.batchId);
+      if (batch) {
+        batch.availableQuantity += order.quantity;
+        batch.status = batch.harvestDate < new Date() ? "expired" : "available";
+        await batch.save();
+      }
+    }
+    order.status = status;
+    await order.save();
+    return res.json({ success: true, message: "Order status updated.", data: order });
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to update order status." });
+  }
+});
+
 router.post("/", verifyToken, verifyUser, async (req, res) => {
   let reservedBatch = null;
   let reservedQuantity = 0;
