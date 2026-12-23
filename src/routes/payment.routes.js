@@ -1,0 +1,218 @@
+import express from "express";
+import mongoose from "mongoose";
+import Order from "../models/Order.js";
+import Payment from "../models/Payment.js";
+import { verifyToken, verifyUser } from "../middlewares/auth.middleware.js";
+
+const router = express.Router();
+
+const getGatewayConfig = () => {
+  const storeId = process.env.SSLCOMMERZ_STORE_ID;
+  const storePassword = process.env.SSLCOMMERZ_STORE_PASSWORD;
+  const apiUrl = process.env.SERVER_PUBLIC_URL;
+  const clientUrl = process.env.CLIENT_URL;
+  if (!storeId || !storePassword || !apiUrl || !clientUrl) return null;
+  const live = process.env.SSLCOMMERZ_IS_LIVE === "true";
+  return {
+    storeId,
+    storePassword,
+    apiUrl: live ? "https://securepay.sslcommerz.com" : "https://sandbox.sslcommerz.com",
+    live,
+    serverUrl: apiUrl.replace(/\/$/, ""),
+    clientUrl: clientUrl.replace(/\/$/, ""),
+  };
+};
+
+const validateGatewayTransaction = async (valId, config) => {
+  const params = new URLSearchParams({
+    val_id: valId,
+    store_id: config.storeId,
+    store_passwd: config.storePassword,
+    format: "json",
+  });
+  const response = await fetch(`${config.apiUrl}/validator/api/validationserverAPI.php?${params}`);
+  if (!response.ok) throw new Error("Payment validation service is unavailable.");
+  return response.json();
+};
+
+const processVerifiedPayment = async (payload, config) => {
+  const transactionId = String(payload.tran_id || "");
+  const valId = String(payload.val_id || "");
+  if (!transactionId || !valId) return { ok: false, reason: "Missing transaction validation details." };
+
+  const payment = await Payment.findOne({ transactionId });
+  if (!payment) return { ok: false, reason: "Payment record not found." };
+  if (payment.status === "paid") return { ok: true, payment };
+
+  const validation = await validateGatewayTransaction(valId, config);
+  const valid =
+    validation.status === "VALID" &&
+    validation.tran_id === payment.transactionId &&
+    validation.currency === payment.currency &&
+    Number(validation.amount).toFixed(2) === Number(payment.amount).toFixed(2);
+
+  if (!valid) {
+    payment.status = "review";
+    payment.validationId = valId;
+    payment.gatewayResponse = validation;
+    await payment.save();
+    return { ok: false, reason: "Gateway validation did not match this order." };
+  }
+
+  if (String(validation.risk_level) === "1") {
+    payment.status = "review";
+    payment.validationId = valId;
+    payment.gatewayResponse = validation;
+    await payment.save();
+    return { ok: false, reason: "Payment requires manual risk review." };
+  }
+
+  const orderUpdate = await Order.updateOne(
+    { _id: payment.orderId, paymentStatus: "unpaid" },
+    { $set: { paymentStatus: "paid" } }
+  );
+  const order = await Order.findById(payment.orderId).select("paymentStatus").lean();
+  if (!order || order.paymentStatus !== "paid") {
+    return { ok: false, reason: "Order payment state could not be confirmed." };
+  }
+
+  payment.status = "paid";
+  payment.validationId = valId;
+  payment.gatewayTransactionId = validation.bank_tran_id || "";
+  payment.gatewayResponse = validation;
+  payment.paidAt = new Date();
+  await payment.save();
+  return { ok: true, payment, orderUpdate };
+};
+
+const redirectToOrders = (config, status, transactionId = "") => {
+  const query = new URLSearchParams({ payment: status });
+  if (transactionId) query.set("transaction", transactionId);
+  return `${config.clientUrl}/dashboard/orders?${query.toString()}`;
+};
+
+router.post("/initiate", verifyToken, verifyUser, async (req, res) => {
+  try {
+    const config = getGatewayConfig();
+    if (!config) {
+      return res.status(503).json({ success: false, message: "SSLCommerz is not configured. Add the server credentials and public API URL." });
+    }
+    const { orderId } = req.body;
+    if (!mongoose.isValidObjectId(orderId)) {
+      return res.status(400).json({ success: false, message: "A valid order ID is required." });
+    }
+    const order = await Order.findOne({ _id: orderId, buyerId: req.user.id });
+    if (!order) return res.status(404).json({ success: false, message: "Order not found." });
+    if (order.paymentStatus === "paid") {
+      return res.status(409).json({ success: false, message: "This order has already been paid." });
+    }
+    if (order.status === "cancelled") {
+      return res.status(409).json({ success: false, message: "Cancelled orders cannot be paid." });
+    }
+    if (order.totalAmount < 10 || order.totalAmount > 500000) {
+      return res.status(400).json({ success: false, message: "SSLCommerz supports transaction amounts from BDT 10 to BDT 500,000." });
+    }
+
+    const transactionId = `NM-${order._id}-${Date.now()}`;
+    const payment = await Payment.create({
+      orderId: order._id,
+      buyerId: order.buyerId,
+      transactionId,
+      amount: Number(order.totalAmount.toFixed(2)),
+      currency: "BDT",
+    });
+
+    const form = new URLSearchParams({
+      store_id: config.storeId,
+      store_passwd: config.storePassword,
+      total_amount: payment.amount.toFixed(2),
+      currency: "BDT",
+      tran_id: transactionId,
+      success_url: `${config.serverUrl}/api/payments/success`,
+      fail_url: `${config.serverUrl}/api/payments/fail`,
+      cancel_url: `${config.serverUrl}/api/payments/cancel`,
+      ipn_url: `${config.serverUrl}/api/payments/ipn`,
+      cus_name: order.buyerName,
+      cus_email: order.buyerEmail,
+      cus_add1: order.deliveryAddress.slice(0, 50),
+      cus_city: order.district,
+      cus_postcode: "0000",
+      cus_country: "Bangladesh",
+      cus_phone: order.buyerPhone,
+      shipping_method: "NO",
+      product_name: order.batchTitle.slice(0, 50),
+      product_category: "Agricultural produce",
+      product_profile: "general",
+      value_a: String(order._id),
+    });
+
+    const response = await fetch(`${config.apiUrl}/gwprocess/v4/api.php`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form,
+    });
+    const gateway = await response.json();
+    if (!response.ok || gateway.status !== "SUCCESS" || !gateway.GatewayPageURL) {
+      payment.status = "failed";
+      payment.gatewayResponse = gateway;
+      await payment.save();
+      return res.status(502).json({ success: false, message: "SSLCommerz could not create a payment session. Please try again." });
+    }
+
+    payment.gatewayResponse = { sessionkey: gateway.sessionkey || "" };
+    await payment.save();
+    return res.json({ success: true, data: { paymentUrl: gateway.GatewayPageURL, transactionId } });
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to start payment. Please try again." });
+  }
+});
+
+router.post("/success", async (req, res) => {
+  const config = getGatewayConfig();
+  if (!config) return res.status(503).send("Payment service is not configured.");
+  try {
+    const result = await processVerifiedPayment(req.body, config);
+    return res.redirect(redirectToOrders(config, result.ok ? "success" : "review", req.body.tran_id));
+  } catch {
+    return res.redirect(redirectToOrders(config, "pending", req.body.tran_id));
+  }
+});
+
+router.post("/fail", async (req, res) => {
+  const config = getGatewayConfig();
+  if (!config) return res.status(503).send("Payment service is not configured.");
+  const payment = await Payment.findOne({ transactionId: String(req.body.tran_id || "") });
+  if (payment && payment.status !== "paid") {
+    payment.status = "failed";
+    payment.gatewayResponse = { status: "FAILED" };
+    await payment.save();
+    await Order.updateOne({ _id: payment.orderId, paymentStatus: "unpaid" }, { $set: { paymentStatus: "failed" } });
+  }
+  return res.redirect(redirectToOrders(config, "failed", req.body.tran_id));
+});
+
+router.post("/cancel", async (req, res) => {
+  const config = getGatewayConfig();
+  if (!config) return res.status(503).send("Payment service is not configured.");
+  const payment = await Payment.findOne({ transactionId: String(req.body.tran_id || "") });
+  if (payment && payment.status !== "paid") {
+    payment.status = "cancelled";
+    payment.gatewayResponse = { status: "CANCELLED" };
+    await payment.save();
+    await Order.updateOne({ _id: payment.orderId, paymentStatus: "unpaid" }, { $set: { paymentStatus: "failed" } });
+  }
+  return res.redirect(redirectToOrders(config, "cancelled", req.body.tran_id));
+});
+
+router.post("/ipn", async (req, res) => {
+  const config = getGatewayConfig();
+  if (!config) return res.status(503).json({ success: false });
+  try {
+    const result = await processVerifiedPayment(req.body, config);
+    return res.status(result.ok ? 200 : 202).json({ success: result.ok });
+  } catch {
+    return res.status(503).json({ success: false });
+  }
+});
+
+export default router;
