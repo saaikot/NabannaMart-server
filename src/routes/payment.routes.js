@@ -189,7 +189,6 @@ router.post("/fail", async (req, res) => {
     payment.status = "failed";
     payment.gatewayResponse = { status: "FAILED" };
     await payment.save();
-    await Order.updateOne({ _id: payment.orderId, paymentStatus: "unpaid" }, { $set: { paymentStatus: "failed" } });
   }
   return res.redirect(redirectToOrders(config, "failed", req.body.tran_id));
 });
@@ -202,7 +201,6 @@ router.post("/cancel", async (req, res) => {
     payment.status = "cancelled";
     payment.gatewayResponse = { status: "CANCELLED" };
     await payment.save();
-    await Order.updateOne({ _id: payment.orderId, paymentStatus: "unpaid" }, { $set: { paymentStatus: "failed" } });
   }
   return res.redirect(redirectToOrders(config, "cancelled", req.body.tran_id));
 });
