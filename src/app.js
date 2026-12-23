@@ -11,6 +11,7 @@ import cropRoutes from "./routes/crop.routes.js";
 import batchRoutes from "./routes/batch.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
 import orderRoutes from "./routes/order.routes.js";
+import paymentRoutes from "./routes/payment.routes.js";
 
 const createApp = (auth) => {
   const app = express();
@@ -28,11 +29,13 @@ const createApp = (auth) => {
 
   app.all("/api/auth/*splat", toNodeHandler(auth));
   app.use(express.json());
+  app.use(express.urlencoded({ extended: false }));
 
   app.use("/api/crops", cropRoutes);
   app.use("/api/batches", batchRoutes);
   app.use("/api/admin", adminRoutes);
   app.use("/api/orders", orderRoutes);
+  app.use("/api/payments", paymentRoutes);
 
   app.get("/", (req, res) => {
     res.status(200).json({
