@@ -8,7 +8,8 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "seed:crops": "node scripts/seed-crops.js",
-    "provision:admin": "node scripts/provision-admin.js"
+    "provision:admin": "node scripts/provision-admin.js",
+    "seed:marketplace": "node scripts/seed-marketplace.js"
   },
   "repository": {
     "type": "git",
