@@ -10,6 +10,7 @@ import {
 import cropRoutes from "./routes/crop.routes.js";
 import batchRoutes from "./routes/batch.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
+import orderRoutes from "./routes/order.routes.js";
 
 const createApp = (auth) => {
   const app = express();
@@ -31,6 +32,7 @@ const createApp = (auth) => {
   app.use("/api/crops", cropRoutes);
   app.use("/api/batches", batchRoutes);
   app.use("/api/admin", adminRoutes);
+  app.use("/api/orders", orderRoutes);
 
   app.get("/", (req, res) => {
     res.status(200).json({
