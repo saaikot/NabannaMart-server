@@ -48,7 +48,7 @@ router.post("/assistant", verifyToken, async (req, res) => {
           "x-goog-api-key": apiKey,
         },
         body: JSON.stringify({
-          system_instruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+          systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
           contents,
           generationConfig: { temperature: 0.4, maxOutputTokens: 700 },
         }),
