@@ -65,6 +65,26 @@ router.get("/overview", verifyToken, verifyAdmin, async (req, res) => {
   }
 });
 
+router.get("/batches", verifyToken, verifyAdmin, async (req, res) => {
+  try {
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = 12;
+    const filter = {};
+    if (req.query.status && req.query.status !== "all") filter.status = String(req.query.status);
+    if (req.query.search && String(req.query.search).trim()) {
+      const escaped = String(req.query.search).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\router.get("/operators", verifyToken, verifyAdmin, async (req, res) => {");
+      const term = new RegExp(escaped, "i");
+      filter.$or = [{ title: term }, { cropName: term }, { operatorName: term }, { district: term }];
+    }
+    const [items, total] = await Promise.all([
+      Batch.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).select("-__v").lean(),
+      Batch.countDocuments(filter),
+    ]);
+    res.json({ success: true, data: items, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
+  } catch {
+    res.status(500).json({ success: false, message: "Unable to load marketplace batches." });
+  }
+});
 router.get("/operators", verifyToken, verifyAdmin, async (req, res) => {
   try {
     const database = mongoose.connection.db;
