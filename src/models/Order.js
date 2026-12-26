@@ -22,8 +22,8 @@ const orderSchema = new mongoose.Schema(
     inventoryReserved: { type: Boolean, default: true, index: true },
     status: {
       type: String,
-      enum: ["pending", "confirmed", "processing", "completed", "cancelled"],
-      default: "pending",
+      enum: ["open", "dispatched", "delivered", "pending", "confirmed", "processing", "completed", "cancelled"],
+      default: "open",
       index: true,
     },
     paymentStatus: {
