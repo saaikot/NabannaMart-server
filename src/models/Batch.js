@@ -29,7 +29,7 @@ const batchSchema = new mongoose.Schema(
     isOrganic: { type: Boolean, default: false, index: true },
     status: {
       type: String,
-      enum: ["available", "sold_out", "expired"],
+      enum: ["available", "sold_out", "expired", "dispatched", "delivered", "cancelled"],
       default: "available",
       index: true,
     },
