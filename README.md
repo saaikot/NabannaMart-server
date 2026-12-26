@@ -82,7 +82,7 @@ The marketplace seed is repeatable and upserts twelve sample batches with availa
 - `POST /api/payments/success`, `/fail`, `/cancel`, `/ipn` — gateway callbacks
 - `GET /api/admin/overview` — Admin analytics
 - `GET /api/admin/operators` and `PATCH /api/admin/operators/:id/verify` — operator verification
-- `POST /api/ai/assistant` — authenticated Gemini agricultural assistant
+- `POST /api/ai/assistant` — authenticated Gemini agricultural information assistant
 
 ## Payment safety and order lifecycle
 
@@ -97,6 +97,25 @@ For evaluation when merchant sandbox credentials are unavailable, set `ENABLE_DE
 ## AI safety
 
 The Gemini API key is read only by the server. The assistant provides general agricultural information and does not replace local agricultural extension advice, especially for crop disease and pesticide decisions.
+
+## Deployment
+
+A Render Blueprint is provided in `render.yaml`. Import this server repository into Render and create the web service from the blueprint. Configure the private environment values in the Render dashboard; do not put secrets in the YAML or GitHub.
+
+Deployment order:
+
+1. Deploy the API on Render and wait for `/api/health` to return success.
+2. Set `BETTER_AUTH_URL` and `SERVER_PUBLIC_URL` to the deployed API HTTPS origin.
+3. Deploy the client on Vercel with `NEXT_PUBLIC_API_URL` set to the deployed API origin and `NEXT_PUBLIC_ENABLE_DEMO_PAYMENTS=true` only for classroom demo mode.
+4. Update the API's `CLIENT_URL` to the Vercel production origin, then redeploy the API.
+5. Add the production client origin to Better Auth trusted origins and verify CORS, authentication, private-route refresh and payment callbacks.
+6. Use SSLCommerz sandbox credentials and keep `SSLCOMMERZ_IS_LIVE=false` for evaluation.
+
+The production live URL is intentionally not fabricated in this repository; record the actual Vercel deployment URL in the submission form and README after deployment.
+
+## Dependencies
+
+Runtime packages: `@better-auth/mongo-adapter`, `better-auth`, `cors`, `dotenv`, `express`, `jose`, and `mongoose`. Development package: `nodemon`.
 
 ## Verification status
 
