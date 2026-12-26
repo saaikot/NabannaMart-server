@@ -342,6 +342,11 @@ router.post("/", verifyToken, verifyUser, async (req, res) => {
         return;
       }
 
+      if (quantity < (batch.minOrderKg || 1)) {
+        outcome = { type: "below_minimum", minimum: batch.minOrderKg || 1 };
+        return;
+      }
+
       const [order] = await Order.create(
         [
           {
@@ -378,6 +383,13 @@ router.post("/", verifyToken, verifyUser, async (req, res) => {
         data: order,
       };
     });
+
+    if (outcome?.type === "below_minimum") {
+      return res.status(400).json({
+        success: false,
+        message: `The minimum order for this batch is ${outcome.minimum} units.`,
+      });
+    }
 
     if (outcome?.type === "unavailable") {
       const currentBatch = await Batch.findById(batchId)
