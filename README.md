@@ -72,8 +72,9 @@ The marketplace seed is repeatable and upserts twelve sample batches with availa
 - `GET /api/batches/:id` — batch details
 - `POST /api/batches` — verified operator creates a batch
 - `GET /api/batches/mine` — operator's batches
-- `PATCH /api/batches/:id` — operator edits an owned batch
-- `POST /api/orders` — Buyer places an order and reserves stock atomically
+- `PATCH /api/batches/:id` — operator edits an owned open batch, including minimum order and delivery charge
+- `DELETE /api/batches/:id` — operator deletes an owned batch only when it has no paid or reserved orders
+- `POST /api/orders` — Buyer places an order; the server enforces minimum quantity and calculates item total plus delivery charge. Stock is reserved only after payment validation.
 - `GET /api/orders/my` — Buyer order history
 - `GET /api/payments/my` — authenticated Buyer payment history
 - `GET /api/orders/operator` — operator order queue
@@ -91,7 +92,7 @@ The marketplace seed is repeatable and upserts twelve sample batches with availa
 
 ## Payment safety and order lifecycle
 
-The browser never sets the order amount or marks an order paid. The server reads the saved order, creates a unique transaction, validates successful transactions directly with SSLCommerz, and checks transaction ID, validation ID, order reference, amount and currency. Risk-flagged transactions remain under review. Configure the IPN URL in the SSLCommerz merchant panel. Use sandbox credentials until all callback and duplicate-notification tests pass.
+The browser never sets the order amount or marks an order paid. The server calculates each order as quantity multiplied by the saved unit price plus the saved flat delivery charge. It enforces the batch minimum order quantity, creates a unique transaction, validates successful transactions directly with SSLCommerz, and checks transaction ID, validation ID, order reference, amount and currency. New orders do not reserve inventory until payment validation succeeds; inventory reservation is atomic and guarded by available quantity. Risk-flagged transactions remain under review. Configure the IPN URL in the SSLCommerz merchant panel. Use sandbox credentials until all callback and duplicate-notification tests pass.
 
 A paid order cannot be paid again. A cancelled order is terminal and cannot be reused for another purchase; the Buyer must place a new order. Cancelling a paid order changes its payment status to `refund_pending` for manual refund review and restores the reserved batch stock. `refund_pending` is an application tracking state only: this implementation does not issue an actual SSLCommerz refund. Complete any refund manually through the merchant process and update the record according to the project's operational procedure.
 
