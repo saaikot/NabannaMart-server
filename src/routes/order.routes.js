@@ -38,19 +38,45 @@ router.patch("/:id/status", verifyToken, verifyOperatorAccount, async (req, res)
       });
     }
     if (status === "cancelled") {
-      if (order.paymentStatus === "paid") {
-        return res.status(409).json({ success: false, message: "Paid orders must be refunded through the payment workflow before cancellation." });
+      const cancelledOrder = await Order.findOneAndUpdate(
+        {
+          _id: order._id,
+          operatorId: req.user.id,
+          status: order.status,
+          paymentStatus: { $ne: "paid" },
+        },
+        { $set: { status: "cancelled" } },
+        { new: true }
+      );
+      if (!cancelledOrder) {
+        return res.status(409).json({ success: false, message: "The order has changed or is already paid. Refresh and try again." });
       }
-      const batch = await Batch.findById(order.batchId);
+
+      const batch = await Batch.findOneAndUpdate(
+        { _id: cancelledOrder.batchId },
+        { $inc: { availableQuantity: cancelledOrder.quantity } },
+        { new: true }
+      );
       if (batch) {
-        batch.availableQuantity += order.quantity;
-        batch.status = batch.harvestDate < new Date() ? "expired" : "available";
-        await batch.save();
+        const nextStatus = batch.harvestDate < new Date()
+          ? "expired"
+          : batch.availableQuantity === 0
+            ? "sold_out"
+            : "available";
+        await Batch.updateOne({ _id: batch._id }, { $set: { status: nextStatus } });
       }
+      return res.json({ success: true, message: "Order cancelled and reserved stock released.", data: cancelledOrder });
     }
-    order.status = status;
-    await order.save();
-    return res.json({ success: true, message: "Order status updated.", data: order });
+
+    const updatedOrder = await Order.findOneAndUpdate(
+      { _id: order._id, operatorId: req.user.id, status: order.status },
+      { $set: { status } },
+      { new: true, runValidators: true }
+    );
+    if (!updatedOrder) {
+      return res.status(409).json({ success: false, message: "The order changed. Refresh and try again." });
+    }
+    return res.json({ success: true, message: "Order status updated.", data: updatedOrder });
   } catch {
     return res.status(500).json({ success: false, message: "Unable to update order status." });
   }
@@ -146,10 +172,22 @@ router.post("/", verifyToken, verifyUser, async (req, res) => {
     });
   } catch (error) {
     if (reservedBatch && reservedQuantity) {
-      await Batch.updateOne(
+      const restoredBatch = await Batch.findOneAndUpdate(
         { _id: reservedBatch._id },
-        { $inc: { availableQuantity: reservedQuantity }, $set: { status: "available" } }
-      ).catch(() => {});
+        { $inc: { availableQuantity: reservedQuantity } },
+        { new: true }
+      ).catch(() => null);
+      if (restoredBatch) {
+        const restoredStatus = restoredBatch.harvestDate < new Date()
+          ? "expired"
+          : restoredBatch.availableQuantity === 0
+            ? "sold_out"
+            : "available";
+        await Batch.updateOne(
+          { _id: restoredBatch._id },
+          { $set: { status: restoredStatus } }
+        ).catch(() => {});
+      }
     }
     return res.status(500).json({ success: false, message: "Unable to place your order. Please try again." });
   }
