@@ -44,6 +44,7 @@ Express and MongoDB API for the NabannaMart harvest pre-order marketplace.
 | `SSLCOMMERZ_STORE_ID` | SSLCommerz sandbox/live store ID |
 | `SSLCOMMERZ_STORE_PASSWORD` | SSLCommerz sandbox/live store password |
 | `SSLCOMMERZ_IS_LIVE` | Set to `true` only for approved production credentials; otherwise keep `false` |
+| `ENABLE_DEMO_PAYMENTS` | Set to `true` only for a clearly labelled classroom/demo payment simulation; no money is charged |
 | `GEMINI_API_KEY` | Google AI Studio API key; server-side only |
 | `GEMINI_MODEL` | Gemini model name enabled for the API key |
 
@@ -77,6 +78,7 @@ The marketplace seed is repeatable and upserts twelve sample batches with availa
 - `GET /api/orders/operator` — operator order queue
 - `PATCH /api/orders/:id/status` — operator updates an owned order
 - `POST /api/payments/initiate` — authenticated Buyer starts SSLCommerz checkout
+- `POST /api/payments/demo` — authenticated Buyer simulates payment when `ENABLE_DEMO_PAYMENTS=true`
 - `POST /api/payments/success`, `/fail`, `/cancel`, `/ipn` — gateway callbacks
 - `GET /api/admin/overview` — Admin analytics
 - `GET /api/admin/operators` and `PATCH /api/admin/operators/:id/verify` — operator verification
@@ -85,6 +87,10 @@ The marketplace seed is repeatable and upserts twelve sample batches with availa
 ## Payment safety
 
 The browser never sets the order amount or marks an order paid. The server reads the saved order, creates a unique transaction, validates successful transactions directly with SSLCommerz, and checks transaction ID, validation ID, order reference, amount and currency. Risk-flagged transactions remain under review. Configure the IPN URL in the SSLCommerz merchant panel. Use sandbox credentials until all callback and duplicate-notification tests pass.
+
+### Demo payment mode
+
+For evaluation when merchant sandbox credentials are unavailable, set `ENABLE_DEMO_PAYMENTS=true` on the server and `NEXT_PUBLIC_ENABLE_DEMO_PAYMENTS=true` on the client, then restart/rebuild both apps. The Buyer can use the clearly labelled Demo pay action. The server still checks the authenticated Buyer, order ownership, order state and stored order amount before marking the order paid. This is a simulation only: it does not contact SSLCommerz and no money is charged. Keep the flag disabled outside demonstrations. Real gateway verification still requires SSLCommerz sandbox credentials and public HTTPS callbacks.
 
 ## AI safety
 
