@@ -75,6 +75,7 @@ The marketplace seed is repeatable and upserts twelve sample batches with availa
 - `PATCH /api/batches/:id` — operator edits an owned batch
 - `POST /api/orders` — Buyer places an order and reserves stock atomically
 - `GET /api/orders/my` — Buyer order history
+- `GET /api/payments/my` — authenticated Buyer payment history
 - `GET /api/orders/operator` — operator order queue
 - `PATCH /api/orders/:id/status` — operator updates an owned order
 - `POST /api/payments/initiate` — authenticated Buyer starts SSLCommerz checkout
