@@ -82,6 +82,9 @@ The marketplace seed is repeatable and upserts twelve sample batches with availa
 - `POST /api/payments/success`, `/fail`, `/cancel`, `/ipn` — gateway callbacks
 - `GET /api/admin/overview` — Admin analytics
 - `GET /api/admin/batches` — Admin-only, read-only, searchable and status-filtered view of all harvest batches with pagination
+- `GET/POST /api/admin/crops`, `PATCH/DELETE /api/admin/crops/:id` — Admin crop catalog management; deletion is blocked when batches use a crop
+- `GET /api/admin/users` and `PATCH /api/admin/users/:id/verify` — Admin user listing and Farmer Group verification management
+- `GET /api/admin/payments` — Admin transaction history and valid revenue summary
 - `GET /api/admin/operators` and `PATCH /api/admin/operators/:id/verify` — operator verification
 - `POST /api/ai/assistant` — authenticated Gemini agricultural information assistant
 
@@ -112,7 +115,7 @@ Deployment order:
 5. Add the production client origin to Better Auth trusted origins and verify CORS, authentication, private-route refresh and payment callbacks.
 6. Use SSLCommerz sandbox credentials and keep `SSLCOMMERZ_IS_LIVE=false` for evaluation.
 
-The production live URL is intentionally not fabricated in this repository; record the actual Vercel deployment URL in the submission form and README after deployment.
+Production API health endpoint: https://nabannamart-api.onrender.com/api/health. Production client: https://nabanna-mart-client.vercel.app/. Confirm both are healthy after the latest deployment before submission.
 
 ## Dependencies
 
