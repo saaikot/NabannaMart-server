@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import mongoose from "mongoose";
 import Batch from "../models/Batch.js";
 import Crop from "../models/Crop.js";
+import Order from "../models/Order.js";
 import { verifyToken, verifyOperatorAccount } from "../middlewares/auth.middleware.js";
 
 const router = express.Router();
@@ -151,6 +152,41 @@ router.patch("/:id", verifyToken, verifyOperatorAccount, async (req, res) => {
     return res.json({ success: true, message: "Batch updated successfully.", data: batch });
   } catch {
     return res.status(500).json({ success: false, message: "Unable to update batch." });
+  }
+});
+
+router.delete("/:id", verifyToken, verifyOperatorAccount, async (req, res) => {
+  try {
+    if (req.user.isVerified !== true) {
+      return res.status(403).json({ success: false, message: "Verified operator access required." });
+    }
+    if (!ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid batch ID." });
+    }
+
+    const batch = await Batch.findOne({
+      _id: req.params.id,
+      operatorId: req.user.id,
+    });
+    if (!batch) {
+      return res.status(404).json({ success: false, message: "Batch not found in your account." });
+    }
+
+    const hasConfirmedOrders = await Order.exists({
+      batchId: batch._id,
+      $or: [{ paymentStatus: "paid" }, { paymentStatus: "refund_pending" }, { inventoryReserved: true }],
+    });
+    if (hasConfirmedOrders) {
+      return res.status(409).json({
+        success: false,
+        message: "This batch has confirmed or reserved orders and cannot be deleted.",
+      });
+    }
+
+    await Batch.deleteOne({ _id: batch._id, operatorId: req.user.id });
+    return res.json({ success: true, message: "Batch deleted successfully." });
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to delete batch." });
   }
 });
 
