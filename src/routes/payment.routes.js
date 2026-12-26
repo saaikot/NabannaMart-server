@@ -257,6 +257,10 @@ router.post("/cancel", async (req, res) => {
     payment.status = "cancelled";
     payment.gatewayResponse = { status: "CANCELLED" };
     await payment.save();
+    await Order.updateOne(
+      { _id: payment.orderId, paymentStatus: { $in: ["unpaid", "failed"] } },
+      { $set: { paymentStatus: "unpaid" } }
+    );
   }
   return res.redirect(redirectToOrders(config, "cancelled", req.body.tran_id));
 });
