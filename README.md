@@ -81,6 +81,7 @@ The marketplace seed is repeatable and upserts twelve sample batches with availa
 - `POST /api/payments/demo` — authenticated Buyer simulates payment when `ENABLE_DEMO_PAYMENTS=true`
 - `POST /api/payments/success`, `/fail`, `/cancel`, `/ipn` — gateway callbacks
 - `GET /api/admin/overview` — Admin analytics
+- `GET /api/admin/batches` — Admin-only, read-only, searchable and status-filtered view of all harvest batches with pagination
 - `GET /api/admin/operators` and `PATCH /api/admin/operators/:id/verify` — operator verification
 - `POST /api/ai/assistant` — authenticated Gemini agricultural information assistant
 
