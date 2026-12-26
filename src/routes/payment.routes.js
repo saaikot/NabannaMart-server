@@ -71,7 +71,7 @@ const processVerifiedPayment = async (payload, config) => {
   }
 
   const orderUpdate = await Order.updateOne(
-    { _id: payment.orderId, paymentStatus: { $in: ["unpaid", "failed"] } },
+    { _id: payment.orderId, paymentStatus: { $in: ["unpaid", "pending", "failed"] } },
     { $set: { paymentStatus: "paid" } }
   );
   if (orderUpdate.modifiedCount !== 1) {
@@ -98,6 +98,8 @@ const redirectToOrders = (config, status, transactionId = "") => {
 };
 
 router.post("/initiate", verifyToken, verifyUser, async (req, res) => {
+  let paymentRecord = null;
+
   try {
     const config = getGatewayConfig();
     if (!config) {
@@ -120,7 +122,7 @@ router.post("/initiate", verifyToken, verifyUser, async (req, res) => {
     }
 
     const transactionId = `NM-${Date.now()}-${randomUUID().slice(0, 8)}`;
-    const payment = await Payment.create({
+    paymentRecord = await Payment.create({
       orderId: order._id,
       buyerId: order.buyerId,
       transactionId,
@@ -128,10 +130,21 @@ router.post("/initiate", verifyToken, verifyUser, async (req, res) => {
       currency: "BDT",
     });
 
+    const pendingUpdate = await Order.updateOne(
+      { _id: order._id, buyerId: req.user.id, paymentStatus: { $in: ["unpaid", "pending", "failed"] }, status: { $ne: "cancelled" } },
+      { $set: { paymentStatus: "pending" } }
+    );
+    if (pendingUpdate.modifiedCount !== 1 && order.paymentStatus !== "pending") {
+      paymentRecord.status = "failed";
+      paymentRecord.gatewayResponse = { status: "ORDER_STATE_CHANGED" };
+      await paymentRecord.save();
+      return res.status(409).json({ success: false, message: "The order payment status changed. Refresh your orders and try again." });
+    }
+
     const form = new URLSearchParams({
       store_id: config.storeId,
       store_passwd: config.storePassword,
-      total_amount: payment.amount.toFixed(2),
+      total_amount: paymentRecord.amount.toFixed(2),
       currency: "BDT",
       tran_id: transactionId,
       success_url: `${config.serverUrl}/api/payments/success`,
@@ -159,16 +172,29 @@ router.post("/initiate", verifyToken, verifyUser, async (req, res) => {
     });
     const gateway = await response.json();
     if (!response.ok || gateway.status !== "SUCCESS" || !gateway.GatewayPageURL) {
-      payment.status = "failed";
-      payment.gatewayResponse = gateway;
-      await payment.save();
+      paymentRecord.status = "failed";
+      paymentRecord.gatewayResponse = gateway;
+      await paymentRecord.save();
+      await Order.updateOne(
+        { _id: order._id, paymentStatus: "pending" },
+        { $set: { paymentStatus: "failed" } }
+      );
       return res.status(502).json({ success: false, message: "SSLCommerz could not create a payment session. Please try again." });
     }
 
-    payment.gatewayResponse = { sessionkey: gateway.sessionkey || "" };
-    await payment.save();
+    paymentRecord.gatewayResponse = { sessionkey: gateway.sessionkey || "" };
+    await paymentRecord.save();
     return res.json({ success: true, data: { paymentUrl: gateway.GatewayPageURL, transactionId } });
   } catch {
+    if (paymentRecord && paymentRecord.status !== "paid") {
+      paymentRecord.status = "failed";
+      paymentRecord.gatewayResponse = { status: "SESSION_INITIALIZATION_ERROR" };
+      await paymentRecord.save().catch(() => {});
+      await Order.updateOne(
+        { _id: paymentRecord.orderId, paymentStatus: "pending" },
+        { $set: { paymentStatus: "failed" } }
+      ).catch(() => {});
+    }
     return res.status(500).json({ success: false, message: "Unable to start payment. Please try again." });
   }
 });
@@ -200,7 +226,7 @@ router.post("/demo", verifyToken, verifyUser, async (req, res) => {
     }
 
     const orderUpdate = await Order.updateOne(
-      { _id: order._id, buyerId: req.user.id, paymentStatus: { $in: ["unpaid", "failed"] }, status: { $ne: "cancelled" } },
+      { _id: order._id, buyerId: req.user.id, paymentStatus: { $in: ["unpaid", "pending", "failed"] }, status: { $ne: "cancelled" } },
       { $set: { paymentStatus: "paid" } }
     );
     if (orderUpdate.modifiedCount !== 1) {
@@ -242,7 +268,7 @@ router.post("/fail", async (req, res) => {
     payment.gatewayResponse = { status: "FAILED" };
     await payment.save();
     await Order.updateOne(
-      { _id: payment.orderId, paymentStatus: { $in: ["unpaid", "failed"] } },
+      { _id: payment.orderId, paymentStatus: { $in: ["unpaid", "pending", "failed"] } },
       { $set: { paymentStatus: "failed" } }
     );
   }
@@ -258,7 +284,7 @@ router.post("/cancel", async (req, res) => {
     payment.gatewayResponse = { status: "CANCELLED" };
     await payment.save();
     await Order.updateOne(
-      { _id: payment.orderId, paymentStatus: { $in: ["unpaid", "failed"] } },
+      { _id: payment.orderId, paymentStatus: { $in: ["unpaid", "pending", "failed"] } },
       { $set: { paymentStatus: "unpaid" } }
     );
   }
