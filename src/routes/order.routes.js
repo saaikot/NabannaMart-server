@@ -31,6 +31,12 @@ router.patch("/:id/status", verifyToken, verifyOperatorAccount, async (req, res)
     if (!transitions[order.status]?.includes(status)) {
       return res.status(400).json({ success: false, message: "This order status transition is not allowed." });
     }
+    if (status === "confirmed" && order.paymentStatus !== "paid") {
+      return res.status(409).json({
+        success: false,
+        message: "This order must be paid before it can be confirmed for fulfilment.",
+      });
+    }
     if (status === "cancelled") {
       if (order.paymentStatus === "paid") {
         return res.status(409).json({ success: false, message: "Paid orders must be refunded through the payment workflow before cancellation." });
