@@ -26,7 +26,7 @@ const orderSchema = new mongoose.Schema(
     },
     paymentStatus: {
       type: String,
-      enum: ["unpaid", "pending", "paid", "failed", "refunded"],
+      enum: ["unpaid", "pending", "paid", "failed", "refund_pending", "refunded"],
       default: "unpaid",
       index: true,
     },
