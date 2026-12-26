@@ -18,6 +18,8 @@ const orderSchema = new mongoose.Schema(
     unit: { type: String, required: true, trim: true },
     unitPrice: { type: Number, required: true, min: 0 },
     totalAmount: { type: Number, required: true, min: 0 },
+    // Existing orders were reserved at creation; new orders explicitly start unreserved.
+    inventoryReserved: { type: Boolean, default: true, index: true },
     status: {
       type: String,
       enum: ["pending", "confirmed", "processing", "completed", "cancelled"],
