@@ -93,6 +93,7 @@ router.patch(
           const wasPaid =
             order.paymentStatus === "paid" ||
             order.paymentStatus === "refund_pending";
+          const hadReservedStock = order.inventoryReserved !== false;
 
           const cancelledOrder = await Order.findOneAndUpdate(
             {
@@ -104,6 +105,7 @@ router.patch(
             {
               $set: {
                 status: "cancelled",
+                inventoryReserved: false,
                 ...(wasPaid
                   ? { paymentStatus: "refund_pending" }
                   : {}),
@@ -140,42 +142,45 @@ router.patch(
             );
           }
 
-          const batch = await Batch.findOneAndUpdate(
-            { _id: cancelledOrder.batchId },
-            {
-              $inc: {
-                availableQuantity: cancelledOrder.quantity,
+          if (hadReservedStock) {
+            const batch = await Batch.findOneAndUpdate(
+              { _id: cancelledOrder.batchId },
+              {
+                $inc: {
+                  availableQuantity: cancelledOrder.quantity,
+                },
               },
-            },
-            {
-              new: true,
-              session,
-            }
-          );
+              {
+                new: true,
+                session,
+              }
+            );
 
-          if (!batch) {
-            throw new Error(
-              "Batch not found while restoring cancelled order stock."
+            if (!batch) {
+              throw new Error(
+                "Batch not found while restoring cancelled order stock."
+              );
+            }
+
+            const nextStatus =
+              batch.harvestDate < new Date()
+                ? "expired"
+                : batch.availableQuantity === 0
+                  ? "sold_out"
+                  : "available";
+
+            await Batch.updateOne(
+              { _id: batch._id },
+              { $set: { status: nextStatus } },
+              { session }
             );
           }
-
-          const nextStatus =
-            batch.harvestDate < new Date()
-              ? "expired"
-              : batch.availableQuantity === 0
-                ? "sold_out"
-                : "available";
-
-          await Batch.updateOne(
-            { _id: batch._id },
-            { $set: { status: nextStatus } },
-            { session }
-          );
 
           outcome = {
             type: "cancelled",
             data: cancelledOrder,
             wasPaid,
+            hadReservedStock,
           };
 
           return;
@@ -240,7 +245,9 @@ router.patch(
           success: true,
           message: outcome.wasPaid
             ? "Order cancelled. Payment is marked refund pending; an administrator must complete the refund."
-            : "Order cancelled and reserved stock released.",
+            : outcome.hadReservedStock
+            ? "Order cancelled and reserved stock released."
+            : "Order cancelled. No stock had been reserved.",
           data: outcome.data,
         });
       }
@@ -320,38 +327,16 @@ router.post("/", verifyToken, verifyUser, async (req, res) => {
     await session.withTransaction(async () => {
       outcome = null;
 
-      const batch = await Batch.findOneAndUpdate(
-        {
-          _id: new ObjectId(batchId),
-          status: "available",
-          availableQuantity: { $gte: quantity },
-          harvestDate: { $gte: new Date() },
-        },
-        {
-          $inc: { availableQuantity: -quantity },
-        },
-        {
-          new: true,
-          session,
-        }
-      );
+      const batch = await Batch.findOne({
+        _id: new ObjectId(batchId),
+        status: "available",
+        availableQuantity: { $gte: quantity },
+        harvestDate: { $gte: new Date() },
+      }).session(session);
 
       if (!batch) {
         outcome = { type: "unavailable" };
         return;
-      }
-
-      if (batch.availableQuantity === 0) {
-        await Batch.updateOne(
-          {
-            _id: batch._id,
-            availableQuantity: 0,
-          },
-          {
-            $set: { status: "sold_out" },
-          },
-          { session }
-        );
       }
 
       const [order] = await Order.create(
@@ -377,6 +362,7 @@ router.post("/", verifyToken, verifyUser, async (req, res) => {
             totalAmount: Number(
               (batch.price * quantity).toFixed(2)
             ),
+            inventoryReserved: false,
           },
         ],
         { session }
