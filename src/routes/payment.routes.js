@@ -223,8 +223,18 @@ const processVerifiedPayment = async (payload, config) => {
 
         if (!batch) {
           await Order.updateOne(
-            { _id: order._id, status: { $ne: "cancelled" } },
-            { $set: { paymentStatus: "refund_pending" } },
+            {
+              _id: order._id,
+              status: { $ne: "cancelled" },
+              paymentStatus: { $in: ["unpaid", "pending", "failed"] },
+            },
+            {
+              $set: {
+                status: "cancelled",
+                paymentStatus: "refund_pending",
+                inventoryReserved: false,
+              },
+            },
             { session }
           );
           await Payment.updateOne(
@@ -654,6 +664,22 @@ router.post("/demo", verifyToken, verifyUser, async (req, res) => {
         );
 
         if (!batch) {
+          await Order.updateOne(
+            {
+              _id: order._id,
+              buyerId: req.user.id,
+              status: "open",
+              paymentStatus: { $in: ["unpaid", "pending", "failed"] },
+            },
+            {
+              $set: {
+                status: "cancelled",
+                paymentStatus: "failed",
+                inventoryReserved: false,
+              },
+            },
+            { session }
+          );
           outcome = { type: "sold_out" };
           return;
         }
