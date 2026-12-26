@@ -1,5 +1,7 @@
 import express from "express";
 import { verifyToken } from "../middlewares/auth.middleware.js";
+import Batch from "../models/Batch.js";
+import Crop from "../models/Crop.js";
 
 const router = express.Router();
 
@@ -36,7 +38,47 @@ router.post("/assistant", verifyToken, async (req, res) => {
         parts: [{ text: item.text.trim() }],
       }));
 
-    contents.push({ role: "user", parts: [{ text: message }] });
+    const [openBatches, cropCatalog] = await Promise.all([
+      Batch.find({
+        status: "available",
+        availableQuantity: { $gt: 0 },
+        harvestDate: { $gte: new Date() },
+      })
+        .sort({ harvestDate: 1 })
+        .limit(8)
+        .select("title cropName district harvestDate price unit availableQuantity isOrganic")
+        .lean(),
+      Crop.find({ isActive: true })
+        .sort({ name: 1 })
+        .limit(30)
+        .select("name category description")
+        .lean(),
+    ]);
+
+    const platformContext = {
+      activeCrops: cropCatalog.map(({ name, category, description }) => ({
+        name,
+        category,
+        description,
+      })),
+      currentlyOpenBatches: openBatches.map((batch) => ({
+        title: batch.title,
+        crop: batch.cropName,
+        district: batch.district,
+        harvestDate: batch.harvestDate,
+        pricePerUnit: batch.price,
+        unit: batch.unit,
+        availableQuantity: batch.availableQuantity,
+        organic: batch.isOrganic,
+      })),
+    };
+
+    contents.push({
+      role: "user",
+      parts: [{
+        text: `Platform data (use only when relevant; do not claim this is exhaustive): ${JSON.stringify(platformContext)}\n\nUser question: ${message}`,
+      }],
+    });
 
     const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
     const response = await fetch(
