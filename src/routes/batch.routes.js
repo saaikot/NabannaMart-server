@@ -104,6 +104,9 @@ router.patch("/:id", verifyToken, verifyOperatorAccount, async (req, res) => {
     }
     const batch = await Batch.findOne({ _id: req.params.id, operatorId: req.user.id });
     if (!batch) return res.status(404).json({ success: false, message: "Batch not found in your account." });
+    if (batch.status !== "available") {
+      return res.status(409).json({ success: false, message: "Only open batches can be edited." });
+    }
 
     const { cropId, title, description, price, quantity, minOrderKg = 1, deliveryCharge = 0, harvestDate, isOrganic } = req.body;
     if (
