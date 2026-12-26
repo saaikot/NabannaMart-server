@@ -71,15 +71,24 @@ const processVerifiedPayment = async (payload, config) => {
   }
 
   const orderUpdate = await Order.updateOne(
-    { _id: payment.orderId, paymentStatus: { $in: ["unpaid", "pending", "failed"] } },
+    { _id: payment.orderId, status: { $ne: "cancelled" }, paymentStatus: { $in: ["unpaid", "pending", "failed"] } },
     { $set: { paymentStatus: "paid" } }
   );
   if (orderUpdate.modifiedCount !== 1) {
-    payment.status = "review";
+    const cancelledOrder = await Order.findOneAndUpdate(
+      { _id: payment.orderId, status: "cancelled", paymentStatus: { $in: ["unpaid", "pending", "failed", "refund_pending"] } },
+      { $set: { paymentStatus: "refund_pending" } },
+      { new: true }
+    );
+    payment.status = cancelledOrder ? "refund_pending" : "review";
     payment.validationId = valId;
-    payment.gatewayResponse = validation;
+    payment.gatewayResponse = cancelledOrder
+      ? { ...validation, notice: "Gateway payment arrived after order cancellation. Refund processing is required." }
+      : validation;
+    payment.gatewayTransactionId = validation.bank_tran_id || "";
+    payment.paidAt = new Date();
     await payment.save();
-    return { ok: false, reason: "This order already has a completed payment or needs manual payment review." };
+    return { ok: false, reason: cancelledOrder ? "Payment received after cancellation; refund is pending." : "This order already has a completed payment or needs manual payment review." };
   }
 
   payment.status = "paid";
