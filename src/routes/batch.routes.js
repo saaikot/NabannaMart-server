@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import Batch from "../models/Batch.js";
 import Crop from "../models/Crop.js";
 import Order from "../models/Order.js";
+import Payment from "../models/Payment.js";
 import { verifyToken, verifyOperatorAccount } from "../middlewares/auth.middleware.js";
 
 const router = express.Router();
@@ -152,6 +153,109 @@ router.patch("/:id", verifyToken, verifyOperatorAccount, async (req, res) => {
     return res.json({ success: true, message: "Batch updated successfully.", data: batch });
   } catch {
     return res.status(500).json({ success: false, message: "Unable to update batch." });
+  }
+});
+
+router.patch("/:id/status", verifyToken, verifyOperatorAccount, async (req, res) => {
+  const session = await mongoose.startSession();
+  try {
+    if (req.user.isVerified !== true) {
+      return res.status(403).json({ success: false, message: "Verified operator access required." });
+    }
+    if (!ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid batch ID." });
+    }
+
+    const { status } = req.body;
+    const allowed = {
+      available: ["dispatched", "cancelled"],
+      dispatched: ["delivered"],
+    };
+    let outcome = null;
+
+    await session.withTransaction(async () => {
+      const batch = await Batch.findOne({
+        _id: req.params.id,
+        operatorId: req.user.id,
+      }).session(session);
+
+      if (!batch) {
+        outcome = { type: "not_found" };
+        return;
+      }
+      if (!allowed[batch.status]?.includes(status)) {
+        outcome = { type: "invalid_transition" };
+        return;
+      }
+
+      const updatedBatch = await Batch.findOneAndUpdate(
+        { _id: batch._id, operatorId: req.user.id, status: batch.status },
+        { $set: { status } },
+        { new: true, session, runValidators: true }
+      );
+      if (!updatedBatch) {
+        outcome = { type: "conflict" };
+        return;
+      }
+
+      if (status === "dispatched") {
+        await Order.updateMany(
+          { batchId: batch._id, status: "open", paymentStatus: "paid" },
+          { $set: { status: "dispatched" } },
+          { session }
+        );
+        await Order.updateMany(
+          { batchId: batch._id, status: "open", paymentStatus: { $ne: "paid" } },
+          { $set: { status: "cancelled" } },
+          { session }
+        );
+      } else if (status === "delivered") {
+        await Order.updateMany(
+          { batchId: batch._id, status: "dispatched" },
+          { $set: { status: "delivered" } },
+          { session }
+        );
+      } else if (status === "cancelled") {
+        await Order.updateMany(
+          { batchId: batch._id, status: { $in: ["open", "dispatched"] }, paymentStatus: { $ne: "paid" } },
+          { $set: { status: "cancelled" } },
+          { session }
+        );
+        await Order.updateMany(
+          { batchId: batch._id, status: { $in: ["open", "dispatched"] }, paymentStatus: "paid" },
+          { $set: { status: "cancelled", paymentStatus: "refund_pending" } },
+          { session }
+        );
+        await Payment.updateMany(
+          { orderId: { $in: await Order.find({ batchId: batch._id }).distinct("_id").session(session) }, status: "paid" },
+          {
+            $set: {
+              status: "refund_pending",
+              gatewayResponse: { notice: "Harvest batch cancelled by its owner. Refund must be processed by an administrator." },
+            },
+          },
+          { session }
+        );
+      }
+
+      outcome = { type: "updated", data: updatedBatch };
+    });
+
+    if (outcome?.type === "not_found") {
+      return res.status(404).json({ success: false, message: "Batch not found in your account." });
+    }
+    if (outcome?.type === "invalid_transition") {
+      return res.status(409).json({ success: false, message: "This batch status transition is not allowed." });
+    }
+    if (outcome?.type === "conflict") {
+      return res.status(409).json({ success: false, message: "The batch changed. Refresh and try again." });
+    }
+    return res.json({ success: true, message: "Batch status and related orders updated.", data: outcome.data });
+  } catch (error) {
+    console.error("Batch status update failed:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to update batch status." });
+  } finally {
+    await session.endSession();
   }
 });
 
