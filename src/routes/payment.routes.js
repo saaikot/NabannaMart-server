@@ -241,6 +241,10 @@ router.post("/fail", async (req, res) => {
     payment.status = "failed";
     payment.gatewayResponse = { status: "FAILED" };
     await payment.save();
+    await Order.updateOne(
+      { _id: payment.orderId, paymentStatus: { $in: ["unpaid", "failed"] } },
+      { $set: { paymentStatus: "failed" } }
+    );
   }
   return res.redirect(redirectToOrders(config, "failed", req.body.tran_id));
 });
