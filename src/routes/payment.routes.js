@@ -749,6 +749,26 @@ router.post("/demo", verifyToken, verifyUser, async (req, res) => {
   }
 });
 
+
+router.get("/my", verifyToken, verifyUser, async (req, res) => {
+  try {
+    const payments = await Payment.find({ buyerId: req.user.id }).sort({ createdAt: -1 }).limit(200).lean();
+    const orderIds = payments.map((payment) => payment.orderId).filter(Boolean);
+    const orders = await Order.find({ _id: { $in: orderIds }, buyerId: req.user.id })
+      .select("orderNumber batchTitle cropName operatorName quantity unit")
+      .lean();
+    const orderMap = new Map(orders.map((order) => [String(order._id), order]));
+    const data = payments.map((payment) => ({
+      ...payment,
+      order: orderMap.get(String(payment.orderId)) || null,
+    }));
+    return res.json({ success: true, data });
+  } catch (error) {
+    console.error("Buyer payment history error:", error);
+    return res.status(500).json({ success: false, message: "Unable to load payment history." });
+  }
+});
+
 const handleGatewayFailure = async (transactionId, status) => {
   if (!transactionId) return;
 
