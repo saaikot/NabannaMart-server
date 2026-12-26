@@ -84,9 +84,11 @@ The marketplace seed is repeatable and upserts twelve sample batches with availa
 - `GET /api/admin/operators` and `PATCH /api/admin/operators/:id/verify` — operator verification
 - `POST /api/ai/assistant` — authenticated Gemini agricultural assistant
 
-## Payment safety
+## Payment safety and order lifecycle
 
 The browser never sets the order amount or marks an order paid. The server reads the saved order, creates a unique transaction, validates successful transactions directly with SSLCommerz, and checks transaction ID, validation ID, order reference, amount and currency. Risk-flagged transactions remain under review. Configure the IPN URL in the SSLCommerz merchant panel. Use sandbox credentials until all callback and duplicate-notification tests pass.
+
+A paid order cannot be paid again. A cancelled order is terminal and cannot be reused for another purchase; the Buyer must place a new order. Cancelling a paid order changes its payment status to `refund_pending` for manual refund review and restores the reserved batch stock. `refund_pending` is an application tracking state only: this implementation does not issue an actual SSLCommerz refund. Complete any refund manually through the merchant process and update the record according to the project's operational procedure.
 
 ### Demo payment mode
 
