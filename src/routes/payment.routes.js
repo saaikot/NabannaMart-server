@@ -173,6 +173,55 @@ router.post("/initiate", verifyToken, verifyUser, async (req, res) => {
   }
 });
 
+router.post("/demo", verifyToken, verifyUser, async (req, res) => {
+  if (process.env.ENABLE_DEMO_PAYMENTS !== "true") {
+    return res.status(403).json({ success: false, message: "Demo payments are disabled. Enable them in the server environment for a classroom demonstration." });
+  }
+
+  try {
+    const { orderId } = req.body;
+    if (!mongoose.isValidObjectId(orderId)) {
+      return res.status(400).json({ success: false, message: "A valid order ID is required." });
+    }
+
+    const order = await Order.findOne({ _id: orderId, buyerId: req.user.id });
+    if (!order) return res.status(404).json({ success: false, message: "Order not found." });
+    if (order.status === "cancelled") {
+      return res.status(409).json({ success: false, message: "Cancelled orders cannot be paid." });
+    }
+
+    const transactionId = `DEMO-${order._id}`;
+    const existingPayment = await Payment.findOne({ transactionId });
+    if (existingPayment?.status === "paid" && order.paymentStatus === "paid") {
+      return res.json({ success: true, data: { orderId: order._id, paymentStatus: "paid", mode: "demo", alreadyPaid: true } });
+    }
+    if (order.paymentStatus === "paid") {
+      return res.status(409).json({ success: false, message: "This order has already been paid through another method." });
+    }
+
+    const orderUpdate = await Order.updateOne(
+      { _id: order._id, buyerId: req.user.id, paymentStatus: { $in: ["unpaid", "failed"] }, status: { $ne: "cancelled" } },
+      { $set: { paymentStatus: "paid" } }
+    );
+    if (orderUpdate.modifiedCount !== 1) {
+      return res.status(409).json({ success: false, message: "The order payment status changed. Refresh your orders and try again." });
+    }
+
+    await Payment.findOneAndUpdate(
+      { transactionId },
+      {
+        $set: { status: "paid", paidAt: new Date(), gatewayResponse: { mode: "demo", notice: "Simulated payment for project demonstration; no money was charged." } },
+        $setOnInsert: { orderId: order._id, buyerId: order.buyerId, amount: Number(order.totalAmount.toFixed(2)), currency: "BDT" },
+      },
+      { upsert: true, new: true, runValidators: true }
+    );
+
+    return res.json({ success: true, data: { orderId: order._id, paymentStatus: "paid", mode: "demo" } });
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to complete the demo payment." });
+  }
+});
+
 router.post("/success", async (req, res) => {
   const config = getGatewayConfig();
   if (!config) return res.status(503).send("Payment service is not configured.");
