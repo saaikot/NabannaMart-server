@@ -183,7 +183,7 @@ router.delete("/crops/:id", verifyToken, verifyAdmin, async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid crop ID." });
     const crop = await Crop.findById(req.params.id);
     if (!crop) return res.status(404).json({ success: false, message: "Crop not found." });
-    const batchesUsingCrop = await Batch.countDocuments({ cropId: crop._id });
+    const batchesUsingCrop = await Batch.countDocuments({ crop: crop._id });
     if (batchesUsingCrop > 0) return res.status(409).json({ success: false, message: "This crop is used by harvest batches. Deactivate it instead of deleting." });
     await crop.deleteOne();
     return res.json({ success: true, message: "Crop deleted successfully." });
