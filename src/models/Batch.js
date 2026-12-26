@@ -20,6 +20,8 @@ const batchSchema = new mongoose.Schema(
     operatorName: { type: String, required: true, trim: true },
     district: { type: String, required: true, trim: true, index: true },
     price: { type: Number, required: true, min: 0 },
+    minOrderKg: { type: Number, required: true, min: 1, default: 1 },
+    deliveryCharge: { type: Number, required: true, min: 0, default: 0 },
     quantity: { type: Number, required: true, min: 0 },
     availableQuantity: { type: Number, required: true, min: 0 },
     unit: { type: String, default: "kg", trim: true },
