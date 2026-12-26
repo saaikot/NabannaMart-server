@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import mongoose from "mongoose";
 import Batch from "../models/Batch.js";
 import Order from "../models/Order.js";
+import Payment from "../models/Payment.js";
 import { verifyToken, verifyUser, verifyOperatorAccount } from "../middlewares/auth.middleware.js";
 
 const router = express.Router();
