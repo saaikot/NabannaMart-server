@@ -73,6 +73,7 @@ The marketplace seed is repeatable and upserts twelve sample batches with availa
 - `POST /api/batches` — verified operator creates a batch
 - `GET /api/batches/mine` — operator's batches
 - `PATCH /api/batches/:id` — operator edits an owned open batch, including minimum order and delivery charge
+- `PATCH /api/batches/:id/status` — operator dispatches, delivers or cancels an owned batch and updates its related orders
 - `DELETE /api/batches/:id` — operator deletes an owned batch only when it has no paid or reserved orders
 - `POST /api/orders` — Buyer places an order; the server enforces minimum quantity and calculates item total plus delivery charge. Stock is reserved only after payment validation.
 - `GET /api/orders/my` — Buyer order history
