@@ -1,129 +1,231 @@
 # NabannaMart API
 
-Express and MongoDB API for the NabannaMart harvest pre-order marketplace.
+**Backend service for the NabannaMart farm-to-home harvest marketplace.**
+
+This repository contains the Express API, MongoDB data layer, Better Auth configuration, role and verification controls, order lifecycle, SSLCommerz payment integration and Gemini-powered agricultural assistant.
+
+## Project links
+
+| Resource | URL |
+|---|---|
+| Production application | https://nabanna-mart-client.vercel.app/ |
+| Production API health | https://nabannamart-api.onrender.com/api/health |
+| Client repository | https://github.com/saaikot/NabannaMart-client |
+| Server repository | https://github.com/saaikot/NabannaMart-server |
+
+## Features
+
+- Better Auth authentication with MongoDB persistence and Google OAuth.
+- Role-based access for Buyers, Farmer Groups and Administrators.
+- Farmer Group verification workflow.
+- Crop catalog and harvest batch management.
+- Batch search, filtering, sorting and pagination.
+- Buyer order creation and operator fulfilment lifecycle.
+- SSLCommerz checkout and server-side transaction validation.
+- Optional demo-payment mode for classroom evaluation.
+- Admin APIs for users, batches, crops, payments and platform metrics.
+- Gemini-powered agricultural information assistant.
+- Render deployment configuration with an API health-check endpoint.
+
+## Technology stack
+
+- **Runtime:** Node.js (ES modules)
+- **API:** Express 5
+- **Database:** MongoDB with Mongoose
+- **Authentication:** Better Auth, MongoDB adapter and JWT plugin
+- **Payments:** SSLCommerz
+- **AI:** Google Gemini API
+- **Deployment:** Render
 
 ## Requirements
 
 - Node.js 20 or newer
 - npm
-- MongoDB Atlas database
-- Better Auth configuration
-- Public HTTPS API URL for SSLCommerz callbacks
-- SSLCommerz sandbox merchant credentials for payment testing
-- Google AI Studio Gemini API key for the agricultural assistant
+- MongoDB database (MongoDB Atlas recommended)
+- Better Auth secret
+- Google OAuth credentials if Google sign-in is enabled
+- SSLCommerz sandbox credentials for gateway testing
+- Gemini API key for the agricultural assistant
+- Public HTTPS API origin for deployed authentication and payment callbacks
 
-## Setup
+## Local setup
 
-1. Install dependencies:
+### 1. Clone and install
 
-   ```bash
-   npm install
-   ```
+```bash
+git clone https://github.com/saaikot/NabannaMart-server.git
+cd NabannaMart-server
+npm install
+```
 
-2. Copy `.env.example` to `.env` and fill in private values. Never commit `.env`.
+### 2. Configure environment variables
 
-3. Start the development server:
+Copy `.env.example` to `.env` and replace the placeholders with your local values:
 
-   ```bash
-   npm run dev
-   ```
+```env
+PORT=5000
+CLIENT_URL=http://localhost:3001
+MONGODB_URI=mongodb+srv://<username>:<password>@<cluster-url>/nabannamart?retryWrites=true&w=majority
+BETTER_AUTH_SECRET=replace-with-a-secure-random-secret
+BETTER_AUTH_URL=http://localhost:5000
+ADMIN_EMAIL=admin@example.com
+SERVER_PUBLIC_URL=http://localhost:5000
+SSLCOMMERZ_STORE_ID=your-sandbox-store-id
+SSLCOMMERZ_STORE_PASSWORD=your-sandbox-store-password
+SSLCOMMERZ_IS_LIVE=false
+ENABLE_DEMO_PAYMENTS=true
+GEMINI_API_KEY=your-google-ai-studio-api-key
+GEMINI_MODEL=gemini-3.5-flash-lite
+GOOGLE_CLIENT_ID=your-google-oauth-client-id
+GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
+```
 
-4. Check `GET /api/health`.
+The Google OAuth variables are required only when Google sign-in is enabled. Configure the corresponding authorized redirect URI in Google Cloud:
 
-## Environment variables
+```text
+https://nabannamart-api.onrender.com/api/auth/callback/google
+```
+
+For local development, configure the matching callback URI for the local API. Never commit `.env` or real credentials.
+
+### 3. Start the API
+
+```bash
+npm run dev
+```
+
+The local API uses port 5000 by default. Verify it with:
+
+```text
+http://localhost:5000/api/health
+```
+
+### 4. Available scripts
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Start the API with Nodemon |
+| `npm start` | Start the API |
+| `npm run seed:crops` | Seed the crop catalog |
+| `npm run seed:marketplace` | Seed sample marketplace batches |
+| `npm run provision:admin` | Provision the configured existing account as Admin |
+
+The marketplace seed requires at least two verified Farmer Group accounts. Register and verify those accounts through the application before running the seed command.
+
+## Environment variable reference
 
 | Variable | Purpose |
 |---|---|
-| `PORT` | Express port (default 5000) |
-| `CLIENT_URL` | Frontend origin |
-| `MONGODB_URI` | MongoDB Atlas connection string |
-| `BETTER_AUTH_SECRET` | Better Auth secret |
-| `BETTER_AUTH_URL` | Public API origin used by Better Auth |
-| `ADMIN_EMAIL` | Email of the already-registered account to promote with the local admin script |
-| `SERVER_PUBLIC_URL` | Public HTTPS API origin used for SSLCommerz callbacks |
-| `SSLCOMMERZ_STORE_ID` | SSLCommerz sandbox/live store ID |
-| `SSLCOMMERZ_STORE_PASSWORD` | SSLCommerz sandbox/live store password |
-| `SSLCOMMERZ_IS_LIVE` | Set to `true` only for approved production credentials; otherwise keep `false` |
-| `ENABLE_DEMO_PAYMENTS` | Set to `true` only for a clearly labelled classroom/demo payment simulation; no money is charged |
-| `GEMINI_API_KEY` | Google AI Studio API key; server-side only |
-| `GEMINI_MODEL` | Gemini model name enabled for the API key |
+| `PORT` | API port; defaults to 5000 locally |
+| `CLIENT_URL` | Allowed frontend origin |
+| `MONGODB_URI` | MongoDB connection string |
+| `BETTER_AUTH_SECRET` | Private Better Auth signing/encryption secret |
+| `BETTER_AUTH_URL` | Base URL of the API used by Better Auth |
+| `ADMIN_EMAIL` | Email of the already-registered account used by the local admin provisioning script |
+| `SERVER_PUBLIC_URL` | Public API origin used for gateway callbacks |
+| `GOOGLE_CLIENT_ID` | Google OAuth client ID |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
+| `SSLCOMMERZ_STORE_ID` | SSLCommerz merchant store ID |
+| `SSLCOMMERZ_STORE_PASSWORD` | SSLCommerz merchant store password |
+| `SSLCOMMERZ_IS_LIVE` | Keep `false` for sandbox testing |
+| `ENABLE_DEMO_PAYMENTS` | Enables the clearly labelled payment simulation when set to `true` |
+| `GEMINI_API_KEY` | Private Google AI Studio API key |
+| `GEMINI_MODEL` | Gemini model configured for the API key |
 
-## Seed data
+## API route overview
 
-Run the crop catalog seed:
+### Health and marketplace
 
-```bash
-npm run seed:crops
-```
+| Method | Endpoint | Access |
+|---|---|---|
+| GET | `/api/health` | Public |
+| GET | `/api/crops` | Public |
+| GET | `/api/batches` | Public |
+| GET | `/api/batches/:id` | Public |
+| POST | `/api/batches` | Verified Farmer Group |
+| GET | `/api/batches/mine` | Verified Farmer Group |
+| PATCH | `/api/batches/:id` | Owning Farmer Group |
+| PATCH | `/api/batches/:id/status` | Owning Farmer Group |
+| DELETE | `/api/batches/:id` | Owning Farmer Group, subject to order protections |
 
-Register and verify at least two Farmer Group accounts through the application, then seed sample listings:
+### Orders and payments
 
-```bash
-npm run seed:marketplace
-```
+| Method | Endpoint | Access |
+|---|---|---|
+| POST | `/api/orders` | Buyer |
+| GET | `/api/orders/my` | Buyer |
+| GET | `/api/orders/operator` | Farmer Group |
+| PATCH | `/api/orders/:id/status` | Owning Farmer Group |
+| GET | `/api/payments/my` | Authenticated Buyer |
+| POST | `/api/payments/initiate` | Buyer |
+| POST | `/api/payments/demo` | Buyer; demo mode must be enabled |
+| POST | `/api/payments/success` | Gateway callback |
+| POST | `/api/payments/fail` | Gateway callback |
+| POST | `/api/payments/cancel` | Gateway callback |
+| POST | `/api/payments/ipn` | Gateway notification |
 
-The marketplace seed is repeatable and upserts twelve sample batches with available, sold-out and expired states. It requires at least two verified operator accounts.
+### Administration and AI
 
-## Main API routes
+| Method | Endpoint | Access |
+|---|---|---|
+| GET | `/api/admin/overview` | Admin |
+| GET | `/api/admin/batches` | Admin |
+| GET, POST | `/api/admin/crops` | Admin |
+| PATCH, DELETE | `/api/admin/crops/:id` | Admin |
+| GET | `/api/admin/users` | Admin |
+| PATCH | `/api/admin/users/:id/verify` | Admin |
+| GET | `/api/admin/payments` | Admin |
+| GET | `/api/admin/operators` | Admin |
+| PATCH | `/api/admin/operators/:id/verify` | Admin |
+| POST | `/api/ai/assistant` | Authenticated user |
 
-- `GET /api/health` — health check
-- `GET /api/crops` — public crop catalog
-- `GET /api/batches` — searchable, filterable, sortable batches with nine-item pagination
-- `GET /api/batches/:id` — batch details
-- `POST /api/batches` — verified operator creates a batch
-- `GET /api/batches/mine` — operator's batches
-- `PATCH /api/batches/:id` — operator edits an owned open batch, including minimum order and delivery charge
-- `PATCH /api/batches/:id/status` — operator dispatches, delivers or cancels an owned batch and updates its related orders
-- `DELETE /api/batches/:id` — operator deletes an owned batch only when it has no paid or reserved orders
-- `POST /api/orders` — Buyer places an order; the server enforces minimum quantity and calculates item total plus delivery charge. Stock is reserved only after payment validation.
-- `GET /api/orders/my` — Buyer order history
-- `GET /api/payments/my` — authenticated Buyer payment history
-- `GET /api/orders/operator` — operator order queue
-- `PATCH /api/orders/:id/status` — operator updates an owned order
-- `POST /api/payments/initiate` — authenticated Buyer starts SSLCommerz checkout
-- `POST /api/payments/demo` — authenticated Buyer simulates payment when `ENABLE_DEMO_PAYMENTS=true`
-- `POST /api/payments/success`, `/fail`, `/cancel`, `/ipn` — gateway callbacks
-- `GET /api/admin/overview` — Admin analytics
-- `GET /api/admin/batches` — Admin-only, read-only, searchable and status-filtered view of all harvest batches with pagination
-- `GET/POST /api/admin/crops`, `PATCH/DELETE /api/admin/crops/:id` — Admin crop catalog management; deletion is blocked when batches use a crop
-- `GET /api/admin/users` and `PATCH /api/admin/users/:id/verify` — Admin user listing and Farmer Group verification management
-- `GET /api/admin/payments` — Admin transaction history and valid revenue summary
-- `GET /api/admin/operators` and `PATCH /api/admin/operators/:id/verify` — operator verification
-- `POST /api/ai/assistant` — authenticated Gemini agricultural information assistant
+Authentication endpoints are handled by Better Auth under `/api/auth`.
 
-## Payment safety and order lifecycle
+## Order and payment lifecycle
 
-The browser never sets the order amount or marks an order paid. The server calculates each order as quantity multiplied by the saved unit price plus the saved flat delivery charge. It enforces the batch minimum order quantity, creates a unique transaction, validates successful transactions directly with SSLCommerz, and checks transaction ID, validation ID, order reference, amount and currency. New orders do not reserve inventory until payment validation succeeds; inventory reservation is atomic and guarded by available quantity. Risk-flagged transactions remain under review. Configure the IPN URL in the SSLCommerz merchant panel. Use sandbox credentials until all callback and duplicate-notification tests pass.
+The API is authoritative for order amounts and payment state. The client does not choose the final payable amount or directly mark an order as paid.
 
-A paid order cannot be paid again. A cancelled order is terminal and cannot be reused for another purchase; the Buyer must place a new order. Cancelling a paid order changes its payment status to `refund_pending` for manual refund review and restores the reserved batch stock. `refund_pending` is an application tracking state only: this implementation does not issue an actual SSLCommerz refund. Complete any refund manually through the merchant process and update the record according to the project's operational procedure.
+- The server calculates the order total using the saved batch price, quantity and delivery charge.
+- Minimum order quantity is enforced by the API.
+- Inventory is reserved only after payment validation succeeds.
+- Successful gateway notifications are validated server-side with SSLCommerz.
+- Transaction identifiers, order references, amount and currency are checked during payment verification.
+- Duplicate payment attempts and invalid order-state transitions are guarded.
+- Order fulfilment is managed through the supported lifecycle by the owning Farmer Group.
+- Cancelling a paid order marks it `refund_pending` for manual refund review. This application status does not issue an automatic SSLCommerz refund.
 
 ### Demo payment mode
 
-For evaluation when merchant sandbox credentials are unavailable, set `ENABLE_DEMO_PAYMENTS=true` on the server and `NEXT_PUBLIC_ENABLE_DEMO_PAYMENTS=true` on the client, then restart/rebuild both apps. The Buyer can use the clearly labelled Demo pay action. The server still checks the authenticated Buyer, order ownership, order state and stored order amount before marking the order paid. This is a simulation only: it does not contact SSLCommerz and no money is charged. Keep the flag disabled outside demonstrations. Real gateway verification still requires SSLCommerz sandbox credentials and public HTTPS callbacks.
+Demo payments are intended only for classroom evaluation when gateway credentials are unavailable. Set `ENABLE_DEMO_PAYMENTS=true` on the API and `NEXT_PUBLIC_ENABLE_DEMO_PAYMENTS=true` on the client. The API still checks the authenticated Buyer, order ownership, order state and stored order amount. Demo payment does not contact SSLCommerz and does not charge real money. Disable it outside demonstrations.
 
-## AI safety
+## AI assistant
 
-The Gemini API key is read only by the server. The assistant provides general agricultural information and does not replace local agricultural extension advice, especially for crop disease and pesticide decisions.
+The Gemini API key is accessed only by the server. The assistant provides general agricultural information and should not be treated as a substitute for local agricultural extension services, particularly for crop disease diagnosis or pesticide decisions.
 
-## Deployment
+## Deployment (Render)
 
-A Render Blueprint is provided in `render.yaml`. Import this server repository into Render and create the web service from the blueprint. Configure the private environment values in the Render dashboard; do not put secrets in the YAML or GitHub.
+A Render Blueprint is included in `render.yaml`.
 
-Deployment order:
+1. Import this repository into Render and create the web service from the Blueprint.
+2. Configure the private environment variables in the Render dashboard.
+3. Set `BETTER_AUTH_URL` and `SERVER_PUBLIC_URL` to the deployed API HTTPS origin.
+4. Set `CLIENT_URL` to the exact production Vercel origin.
+5. Configure Google OAuth credentials and the production callback URI when Google sign-in is enabled.
+6. Keep `SSLCOMMERZ_IS_LIVE=false` while using sandbox credentials.
+7. Confirm that `/api/health` returns a successful response.
+8. Test authentication, role-protected routes, order processing and payment callbacks before submission.
 
-1. Deploy the API on Render and wait for `/api/health` to return success.
-2. Set `BETTER_AUTH_URL` and `SERVER_PUBLIC_URL` to the deployed API HTTPS origin.
-3. Deploy the client on Vercel with `NEXT_PUBLIC_API_URL` set to the deployed API origin and `NEXT_PUBLIC_ENABLE_DEMO_PAYMENTS=true` only for classroom demo mode.
-4. Update the API's `CLIENT_URL` to the Vercel production origin, then redeploy the API.
-5. Add the production client origin to Better Auth trusted origins and verify CORS, authentication, private-route refresh and payment callbacks.
-6. Use SSLCommerz sandbox credentials and keep `SSLCOMMERZ_IS_LIVE=false` for evaluation.
+Production API health endpoint: https://nabannamart-api.onrender.com/api/health
 
-Production API health endpoint: https://nabannamart-api.onrender.com/api/health. Production client: https://nabanna-mart-client.vercel.app/. Confirm both are healthy after the latest deployment before submission.
+## Security practices
 
-## Dependencies
+- Never commit `.env`, credentials, tokens or private evaluator account details.
+- Keep all private integration credentials on the server.
+- Use HTTPS for deployed authentication and payment callback URLs.
+- Keep SSLCommerz in sandbox mode until live merchant access is explicitly configured.
+- Do not treat `refund_pending` as proof of a completed refund.
+- Review role and ownership permissions before changing protected API behavior.
 
-Runtime packages: `@better-auth/mongo-adapter`, `better-auth`, `cors`, `dotenv`, `express`, `jose`, and `mongoose`. Development package: `nodemon`.
+## Related repository
 
-## Verification status
-
-A feature is not considered production-verified until it has been tested with the configured database and external service credentials. Run syntax checks, client lint/build, and end-to-end Buyer, Operator and Admin tests before deployment.
+The Next.js frontend and user-facing marketplace are maintained in the [NabannaMart client repository](https://github.com/saaikot/NabannaMart-client).
