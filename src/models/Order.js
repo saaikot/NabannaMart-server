@@ -17,6 +17,7 @@ const orderSchema = new mongoose.Schema(
     quantity: { type: Number, required: true, min: 1 },
     unit: { type: String, required: true, trim: true },
     unitPrice: { type: Number, required: true, min: 0 },
+    deliveryCharge: { type: Number, required: true, min: 0, default: 0 },
     totalAmount: { type: Number, required: true, min: 0 },
     // Existing orders were reserved at creation; new orders explicitly start unreserved.
     inventoryReserved: { type: Boolean, default: true, index: true },
