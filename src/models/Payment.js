@@ -9,7 +9,7 @@ const paymentSchema = new mongoose.Schema(
     validationId: { type: String, default: "" },
     amount: { type: Number, required: true, min: 0 },
     currency: { type: String, default: "BDT" },
-    status: { type: String, enum: ["initiated", "paid", "failed", "cancelled", "review"], default: "initiated", index: true },
+    status: { type: String, enum: ["initiated", "paid", "failed", "cancelled", "review", "refund_pending", "refunded"], default: "initiated", index: true },
     gatewayResponse: { type: mongoose.Schema.Types.Mixed, default: null },
     paidAt: { type: Date, default: null },
   },
