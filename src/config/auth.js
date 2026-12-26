@@ -95,6 +95,14 @@ const createAuth = () => {
   const baseURL = process.env.BETTER_AUTH_URL;
 
   return betterAuth({
+    advanced: {
+      defaultCookieAttributes: {
+        sameSite: "none",
+        secure: true,
+        httpOnly: true,
+      },
+    },
+
     database: mongodbAdapter(database, {
       client: mongoClient,
     }),
@@ -233,7 +241,8 @@ const createAuth = () => {
           Object.prototype.hasOwnProperty.call(body, "role")
         ) {
           throw new APIError("FORBIDDEN", {
-            message: "Account role cannot be changed through this endpoint.",
+            message:
+              "Account role cannot be changed through this endpoint.",
           });
         }
       }),
