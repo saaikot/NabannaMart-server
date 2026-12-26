@@ -24,7 +24,7 @@ router.patch("/:id/status", verifyToken, verifyOperatorAccount, async (req, res)
     const transitions = {
       pending: ["confirmed", "cancelled"],
       confirmed: ["processing", "cancelled"],
-      processing: ["completed"],
+      processing: ["completed", "cancelled"],
     };
     const order = await Order.findOne({ _id: req.params.id, operatorId: req.user.id });
     if (!order) return res.status(404).json({ success: false, message: "Order not found in your account." });
