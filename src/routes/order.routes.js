@@ -38,18 +38,21 @@ router.patch("/:id/status", verifyToken, verifyOperatorAccount, async (req, res)
       });
     }
     if (status === "cancelled") {
+      const wasPaid = order.paymentStatus === "paid" || order.paymentStatus === "refund_pending";
       const cancelledOrder = await Order.findOneAndUpdate(
-        {
-          _id: order._id,
-          operatorId: req.user.id,
-          status: order.status,
-          paymentStatus: { $ne: "paid" },
-        },
-        { $set: { status: "cancelled" } },
-        { new: true }
+        { _id: order._id, operatorId: req.user.id, status: order.status, paymentStatus: order.paymentStatus },
+        { $set: { status: "cancelled", ...(wasPaid ? { paymentStatus: "refund_pending" } : {}) } },
+        { new: true, runValidators: true }
       );
       if (!cancelledOrder) {
-        return res.status(409).json({ success: false, message: "The order has changed or is already paid. Refresh and try again." });
+        return res.status(409).json({ success: false, message: "The order changed. Refresh and try again." });
+      }
+
+      if (wasPaid) {
+        await Payment.updateMany(
+          { orderId: cancelledOrder._id, status: "paid" },
+          { $set: { status: "refund_pending", gatewayResponse: { notice: "Order cancelled by operator. Refund must be processed and confirmed by the administrator." } } }
+        );
       }
 
       const batch = await Batch.findOneAndUpdate(
@@ -65,7 +68,13 @@ router.patch("/:id/status", verifyToken, verifyOperatorAccount, async (req, res)
             : "available";
         await Batch.updateOne({ _id: batch._id }, { $set: { status: nextStatus } });
       }
-      return res.json({ success: true, message: "Order cancelled and reserved stock released.", data: cancelledOrder });
+      return res.json({
+        success: true,
+        message: wasPaid
+          ? "Order cancelled. Payment is marked refund pending; an administrator must complete the refund."
+          : "Order cancelled and reserved stock released.",
+        data: cancelledOrder,
+      });
     }
 
     const updatedOrder = await Order.findOneAndUpdate(
