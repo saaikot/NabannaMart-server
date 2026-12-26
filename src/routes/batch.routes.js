@@ -105,12 +105,14 @@ router.patch("/:id", verifyToken, verifyOperatorAccount, async (req, res) => {
     const batch = await Batch.findOne({ _id: req.params.id, operatorId: req.user.id });
     if (!batch) return res.status(404).json({ success: false, message: "Batch not found in your account." });
 
-    const { cropId, title, description, price, quantity, harvestDate, isOrganic } = req.body;
+    const { cropId, title, description, price, quantity, minOrderKg = 1, deliveryCharge = 0, harvestDate, isOrganic } = req.body;
     if (
       typeof title !== "string" || !title.trim() || title.trim().length > 120 ||
       typeof description !== "string" || !description.trim() || description.trim().length > 1000 ||
       !Number.isFinite(Number(price)) || Number(price) <= 0 ||
       !Number.isInteger(Number(quantity)) || Number(quantity) < 1 ||
+      !Number.isInteger(Number(minOrderKg)) || Number(minOrderKg) < 1 || Number(minOrderKg) > Number(quantity) ||
+      !Number.isFinite(Number(deliveryCharge)) || Number(deliveryCharge) < 0 ||
       !harvestDate || !Number.isFinite(new Date(harvestDate).getTime()) ||
       typeof isOrganic !== "boolean"
     ) {
@@ -135,6 +137,8 @@ router.patch("/:id", verifyToken, verifyOperatorAccount, async (req, res) => {
     batch.title = title.trim();
     batch.description = description.trim();
     batch.price = Number(price);
+    batch.minOrderKg = Number(minOrderKg);
+    batch.deliveryCharge = Number(deliveryCharge);
     batch.quantity = Number(quantity);
     batch.availableQuantity = Number(quantity) - soldQuantity;
     batch.harvestDate = new Date(harvestDate);
@@ -163,6 +167,8 @@ router.post("/", verifyToken, verifyOperatorAccount, async (req, res) => {
       price,
       quantity,
       harvestDate,
+      minOrderKg = 1,
+      deliveryCharge = 0,
       isOrganic = false,
     } = req.body;
 
@@ -174,8 +180,10 @@ router.post("/", verifyToken, verifyOperatorAccount, async (req, res) => {
       !description.trim() ||
       !Number.isFinite(Number(price)) ||
       Number(price) <= 0 ||
-      !Number.isFinite(Number(quantity)) ||
-      Number(quantity) <= 0 ||
+      !Number.isInteger(Number(quantity)) ||
+      Number(quantity) < 1 ||
+      !Number.isInteger(Number(minOrderKg)) || Number(minOrderKg) < 1 || Number(minOrderKg) > Number(quantity) ||
+      !Number.isFinite(Number(deliveryCharge)) || Number(deliveryCharge) < 0 ||
       !harvestDate ||
       !Number.isFinite(new Date(harvestDate).getTime()) ||
       typeof isOrganic !== "boolean"
@@ -219,6 +227,8 @@ router.post("/", verifyToken, verifyOperatorAccount, async (req, res) => {
       operatorName: operator.name || operator.fullName || "Verified farmer",
       district,
       price: Number(price),
+      minOrderKg: Number(minOrderKg),
+      deliveryCharge: Number(deliveryCharge),
       quantity: Number(quantity),
       availableQuantity: Number(quantity),
       unit: crop.unit || "kg",
