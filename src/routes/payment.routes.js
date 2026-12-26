@@ -340,6 +340,21 @@ router.post("/initiate", verifyToken, verifyUser, async (req, res) => {
       });
     }
 
+    const restrictedPayment = await Payment.findOne({
+      orderId: order._id,
+      status: { $in: ["review", "refund_pending", "refunded"] },
+    }).select("_id status");
+
+    if (restrictedPayment) {
+      return res.status(409).json({
+        success: false,
+        message:
+          restrictedPayment.status === "review"
+            ? "This order has a payment under manual review. Contact support before retrying."
+            : "This order has a refund record and cannot be paid again.",
+      });
+    }
+
     if (order.totalAmount < 10 || order.totalAmount > 500000) {
       return res.status(400).json({
         success: false,
