@@ -87,19 +87,6 @@ router.get("/batches", verifyToken, verifyAdmin, async (req, res) => {
     return res.status(500).json({ success: false, message: "Unable to load marketplace batches." });
   }
 });
-router.get("/operators", verifyToken, verifyAdmin, async (req, res) => {");
-      const term = new RegExp(escaped, "i");
-      filter.$or = [{ title: term }, { cropName: term }, { operatorName: term }, { district: term }];
-    }
-    const [items, total] = await Promise.all([
-      Batch.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).select("-__v").lean(),
-      Batch.countDocuments(filter),
-    ]);
-    res.json({ success: true, data: items, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
-  } catch {
-    res.status(500).json({ success: false, message: "Unable to load marketplace batches." });
-  }
-});
 router.get("/operators", verifyToken, verifyAdmin, async (req, res) => {
   try {
     const database = mongoose.connection.db;
