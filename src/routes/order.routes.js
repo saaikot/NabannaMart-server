@@ -362,8 +362,9 @@ router.post("/", verifyToken, verifyUser, async (req, res) => {
             quantity,
             unit: batch.unit,
             unitPrice: batch.price,
+            deliveryCharge: batch.deliveryCharge || 0,
             totalAmount: Number(
-              (batch.price * quantity).toFixed(2)
+              (batch.price * quantity + (batch.deliveryCharge || 0)).toFixed(2)
             ),
             inventoryReserved: false,
             status: "open",
