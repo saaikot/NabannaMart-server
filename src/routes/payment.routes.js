@@ -3,7 +3,6 @@ import express from "express";
 import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import Order from "../models/Order.js";
-import Batch from "../models/Batch.js";
 import Payment from "../models/Payment.js";
 import { verifyToken, verifyUser } from "../middlewares/auth.middleware.js";
 
@@ -209,45 +208,7 @@ const processVerifiedPayment = async (payload, config) => {
         return;
       }
 
-      const updatedBatch = await Batch.findOneAndUpdate(
-        {
-          _id: order.batchId,
-          status: "available",
-          availableQuantity: { $gte: order.quantity },
-        },
-        { $inc: { availableQuantity: -order.quantity } },
-        { new: true, session }
-      );
-
-      if (!updatedBatch) {
-        await Order.updateOne(
-          { _id: order._id, status: { $ne: "cancelled" } },
-          { $set: { status: "cancelled", paymentStatus: "refund_pending" } },
-          { session }
-        );
-        const refundPayment = await Payment.findOneAndUpdate(
-          { _id: currentPayment._id, status: { $nin: ["paid", "refunded"] } },
-          {
-            $set: {
-              ...paymentDetails,
-              status: "refund_pending",
-              gatewayResponse: {
-                ...validation,
-                notice: "Payment was validated but the batch no longer has enough stock. Refund processing is required.",
-              },
-            },
-          },
-          { new: true, session }
-        );
-        if (!refundPayment) throw new Error("Unable to record the stock-related refund.");
-        outcome = { type: "refund_pending" };
-        return;
-      }
-
-      if (updatedBatch.availableQuantity === 0) {
-        updatedBatch.status = "sold_out";
-        await updatedBatch.save({ session });
-      }
+      // Stock is reserved when the order is created; payment confirmation must not decrement it again.
 
       const orderUpdate = await Order.updateOne(
         {
@@ -616,30 +577,7 @@ router.post("/demo", verifyToken, verifyUser, async (req, res) => {
         return;
       }
 
-      const updatedBatch = await Batch.findOneAndUpdate(
-        {
-          _id: order.batchId,
-          status: "available",
-          availableQuantity: { $gte: order.quantity },
-        },
-        { $inc: { availableQuantity: -order.quantity } },
-        { new: true, session }
-      );
-
-      if (!updatedBatch) {
-        await Order.updateOne(
-          { _id: order._id, buyerId: req.user.id, status: { $ne: "cancelled" } },
-          { $set: { status: "cancelled", paymentStatus: "failed" } },
-          { session }
-        );
-        outcome = { type: "sold_out" };
-        return;
-      }
-
-      if (updatedBatch.availableQuantity === 0) {
-        updatedBatch.status = "sold_out";
-        await updatedBatch.save({ session });
-      }
+      // Stock is reserved when the order is created; demo payment must not decrement it again.
 
       const orderUpdate = await Order.updateOne(
         {
