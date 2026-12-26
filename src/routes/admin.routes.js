@@ -72,7 +72,22 @@ router.get("/batches", verifyToken, verifyAdmin, async (req, res) => {
     const filter = {};
     if (req.query.status && req.query.status !== "all") filter.status = String(req.query.status);
     if (req.query.search && String(req.query.search).trim()) {
-      const escaped = String(req.query.search).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\router.get("/operators", verifyToken, verifyAdmin, async (req, res) => {");
+      const term = String(req.query.search).trim().slice(0, 80);
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(escaped, "i");
+      filter.$or = [{ title: regex }, { cropName: regex }, { operatorName: regex }, { district: regex }];
+    }
+    const [items, total] = await Promise.all([
+      Batch.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).select("-__v").lean(),
+      Batch.countDocuments(filter),
+    ]);
+    return res.json({ success: true, data: items, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
+  } catch (error) {
+    console.error("Admin batches error:", error);
+    return res.status(500).json({ success: false, message: "Unable to load marketplace batches." });
+  }
+});
+router.get("/operators", verifyToken, verifyAdmin, async (req, res) => {");
       const term = new RegExp(escaped, "i");
       filter.$or = [{ title: term }, { cropName: term }, { operatorName: term }, { district: term }];
     }
