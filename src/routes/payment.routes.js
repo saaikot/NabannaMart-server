@@ -262,7 +262,6 @@ const processVerifiedPayment = async (payload, config) => {
         },
         {
           $set: {
-            status: "confirmed",
             paymentStatus: "paid",
             inventoryReserved: true,
           },
