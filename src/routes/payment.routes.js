@@ -676,7 +676,6 @@ router.post("/demo", verifyToken, verifyUser, async (req, res) => {
         },
         {
           $set: {
-            status: "confirmed",
             paymentStatus: "paid",
             inventoryReserved: true,
           },
