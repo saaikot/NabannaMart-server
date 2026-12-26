@@ -59,9 +59,12 @@ router.patch(
       const { status } = req.body;
 
       const transitions = {
+        open: ["dispatched", "cancelled"],
+        dispatched: ["delivered"],
+        // Preserve existing orders created under the previous lifecycle.
         pending: ["confirmed", "cancelled"],
         confirmed: ["processing", "cancelled"],
-        processing: ["completed", "cancelled"],
+        processing: ["completed"],
       };
 
       let outcome = null;
@@ -84,7 +87,7 @@ router.patch(
           return;
         }
 
-        if (status === "confirmed" && order.paymentStatus !== "paid") {
+        if (["dispatched", "confirmed"].includes(status) && order.paymentStatus !== "paid") {
           outcome = { type: "unpaid" };
           return;
         }
@@ -229,7 +232,7 @@ router.patch(
         return res.status(409).json({
           success: false,
           message:
-            "This order must be paid before it can be confirmed for fulfilment.",
+            "This order must be paid before fulfilment can proceed.",
         });
       }
 
@@ -363,6 +366,7 @@ router.post("/", verifyToken, verifyUser, async (req, res) => {
               (batch.price * quantity).toFixed(2)
             ),
             inventoryReserved: false,
+            status: "open",
           },
         ],
         { session }
